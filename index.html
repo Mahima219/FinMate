@@ -1,0 +1,2791 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FinMate — Your AI Financial Chief of Staff</title>
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js"></script>
+
+  <!-- Tesseract.js OCR (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <!-- Fonts: Space Grotesk for numerals/headings, Inter for UI text -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+            display: ["Space Grotesk", "Inter", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body { background-color: #09090b; } /* zinc-950 base */
+    .num { font-family: "Space Grotesk", sans-serif; font-variant-numeric: tabular-nums; }
+
+    /* Gentle entrance for the dashboard on first paint */
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .rise { animation: rise 0.5s ease-out both; }
+    .rise-1 { animation-delay: 0.05s; } .rise-2 { animation-delay: 0.12s; } .rise-3 { animation-delay: 0.19s; }
+
+    /* Toast slide-in */
+    @keyframes toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    .toast { animation: toast-in 0.25s ease-out both; }
+
+    /* "Agent active" pulse dot */
+    @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+    /* Pulsing mic ring */
+    @keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); } 70% { box-shadow: 0 0 0 16px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+    .mic-pulse { animation: mic-pulse 2s ease-out infinite; }
+
+    /* Respect users who prefer less motion */
+    @media (prefers-reduced-motion: reduce) {
+      .rise, .toast, .pulse-dot, .mic-pulse, .skeleton { animation: none; }
+    }
+
+    /* ---- AI Agents hub ---- */
+    .agent-tab[aria-selected="true"] {
+      background-color: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #6ee7b7;
+    }
+    .agent-tab:focus-visible { outline: 2px solid #22c55e; outline-offset: 2px; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .skeleton {
+      background: linear-gradient(90deg, #18181b 25%, #27272a 50%, #18181b 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.6s linear infinite;
+    }
+
+    /* Slim dark scrollbar for the transactions list */
+    .scroll-slim::-webkit-scrollbar { width: 6px; }
+    .scroll-slim::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 9999px; }
+
+    /* Drop zone styles */
+    .drop-zone {
+      border: 2px dashed #3f3f46;
+      transition: border-color 0.2s, background-color 0.2s;
+    }
+    .drop-zone.drag-active {
+      border-color: #22c55e;
+      background-color: rgba(34, 197, 94, 0.08);
+    }
+    .drop-zone:hover:not(.drag-active) {
+      border-color: #52525b;
+    }
+
+    /* Clickable transaction row */
+    .tx-row {
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+    .tx-row:hover {
+      background-color: rgba(34, 197, 94, 0.06);
+    }
+
+    /* Chart container */
+    .chart-container {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+
+    /* Modal overlay */
+    .modal-overlay {
+      background-color: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Model dropdown styles */
+    .model-select {
+      background-color: #18181b;
+      border: 1px solid #3f3f46;
+      border-radius: 8px;
+      padding: 0.5rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: #d4d4d8;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .model-select:hover {
+      border-color: #22c55e;
+      background-color: #0f172a;
+    }
+    .model-select:focus {
+      outline: none;
+      ring: 2px;
+      ring-color: #22c55e;
+    }
+
+    /* Category badge in pills */
+    .cat-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    /* =====================  APP SHELL / RESPONSIVE LAYER  ===================== */
+    body {
+      background-image:
+        radial-gradient(60rem 28rem at 88% -8%, rgba(16, 185, 129, 0.10), transparent 60%),
+        radial-gradient(44rem 26rem at -8% 6%, rgba(14, 165, 233, 0.06), transparent 60%);
+      background-repeat: no-repeat;
+    }
+    /* Sidebar links (laptop / desktop) */
+    .nav-item {
+      display: flex; width: 100%; align-items: center; gap: 0.75rem; text-align: left;
+      border-radius: 0.75rem; padding: 0.625rem 0.75rem;
+      font-size: 13px; font-weight: 500; color: #a1a1aa;
+      transition: background-color 0.15s, color 0.15s;
+    }
+    .nav-item:hover { background: rgba(39, 39, 42, 0.7); color: #f4f4f5; }
+    .nav-item.is-active { background: rgba(34, 197, 94, 0.10); color: #6ee7b7; }
+    .nav-item:focus-visible, .bn-item:focus-visible, .profile-chip:focus-visible, .side-profile:focus-visible {
+      outline: 2px solid #22c55e; outline-offset: 2px;
+    }
+    /* Bottom navigation (phones / tablets) */
+    .bn-item {
+      display: flex; min-height: 48px; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; border-radius: 0.5rem; padding: 0.4rem 0 0.35rem;
+      font-size: 10px; font-weight: 500; color: #a1a1aa; transition: color 0.15s;
+    }
+    .bn-item:hover, .bn-item:active { color: #6ee7b7; }
+    .bottom-pad { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.25rem); }
+    .top-pad { padding-top: env(safe-area-inset-top, 0px); }
+    /* Profile avatar */
+    .avatar {
+      display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; overflow: hidden;
+      border-radius: 9999px; background: linear-gradient(135deg, #34d399, #38bdf8); color: #052e16;
+      font-family: "Space Grotesk", sans-serif; font-weight: 700; line-height: 1; user-select: none;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .profile-chip, .side-profile { transition: border-color 0.15s, background-color 0.15s; }
+    .profile-chip:hover, .side-profile:hover { border-color: #3f3f46; background-color: #18181b; }
+    /* Small screens: compact model picker, and 16px inputs so iOS does not zoom in on focus */
+    @media (max-width: 640px) {
+      .model-select { max-width: min(12rem, 52vw); padding: 0.45rem 0.5rem; }
+      input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen font-sans text-zinc-200 antialiased">
+
+  <!-- ======================= SIDEBAR (laptop / desktop) ======================= -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-zinc-800/80 bg-zinc-950/95 px-4 py-5 lg:flex" aria-label="Main navigation">
+    <div class="flex items-center gap-2.5 px-2">
+      <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30">
+        <i data-lucide="landmark" class="h-5 w-5 text-emerald-400"></i>
+      </div>
+      <div>
+        <p class="font-display text-lg font-semibold leading-none text-zinc-50">FinMate</p>
+        <p class="mt-1 text-[11px] leading-none text-zinc-500">AI Financial Chief of Staff</p>
+      </div>
+    </div>
+
+    <nav class="mt-8 flex-1 space-y-1 overflow-y-auto scroll-slim" aria-label="Sections">
+      <p class="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-600">Menu</p>
+      <button id="nav-dashboard" type="button" class="nav-item is-active">
+        <i data-lucide="layout-dashboard" class="h-4 w-4 text-emerald-400"></i> Dashboard
+      </button>
+      <button id="open-scan-btn" type="button" class="nav-item">
+        <i data-lucide="scan-line" class="h-4 w-4 text-emerald-400"></i> Scan Receipt
+      </button>
+      <button id="open-voice-btn" type="button" class="nav-item">
+        <i data-lucide="mic" class="h-4 w-4 text-emerald-400"></i> Voice Input
+      </button>
+      <button id="open-affordability-btn" type="button" class="nav-item">
+        <i data-lucide="calculator" class="h-4 w-4 text-zinc-500"></i> Affordability Simulator
+      </button>
+      <button id="open-agents-btn" type="button" class="nav-item">
+        <i data-lucide="bot" class="h-4 w-4 text-emerald-400"></i> AI Agents
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-2">
+        <button id="side-profile-btn" type="button" class="side-profile flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-2.5 text-left" aria-label="Open my profile">
+      <span class="js-avatar avatar h-10 w-10 text-sm"></span>
+      <span class="min-w-0 flex-1">
+        <span id="side-profile-name" class="block truncate text-[13px] font-medium text-zinc-100">Guest</span>
+        <span id="side-profile-sub" class="block truncate text-[11px] text-zinc-500">Set up your profile</span>
+      </span>
+      <i data-lucide="chevron-right" class="h-4 w-4 shrink-0 text-zinc-600"></i>
+    </button>
+      <button id="side-logout-btn" type="button" title="Logout &amp; Reset" aria-label="Logout and reset demo"
+        class="flex h-[58px] w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900/60 text-zinc-500 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500 disabled:opacity-50">
+        <i data-lucide="log-out" class="h-4 w-4"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Everything to the right of the sidebar on laptops; full width on phones -->
+  <div class="lg:pl-64">
+
+  <!-- ======================= TOP BAR ======================= -->
+  <header class="top-pad sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+
+      <!-- Brand (phones / tablets only; the sidebar shows it on laptops) -->
+      <div class="flex min-w-0 items-center gap-2.5 lg:hidden">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30">
+          <i data-lucide="landmark" class="h-5 w-5 text-emerald-400"></i>
+        </div>
+        <div class="hidden min-[400px]:block">
+          <h1 class="font-display text-lg font-semibold leading-none text-zinc-50">FinMate</h1>
+          <p class="mt-1 hidden text-[11px] leading-none text-zinc-500 sm:block">AI Financial Chief of Staff</p>
+        </div>
+      </div>
+
+      <!-- Date (laptops only) -->
+      <div class="hidden lg:block">
+        <p id="today-label" class="text-[13px] text-zinc-500"></p>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- AI Model Selector -->
+        <div class="flex items-center gap-2">
+          <label for="aiModelSelect" class="hidden text-[12px] text-zinc-500 xl:block">Model:</label>
+          <select id="aiModelSelect" class="model-select" aria-label="AI Model">
+            <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+            <option value="gemini-3.5-pro">Gemini 3.5 Pro</option>
+          </select>
+        </div>
+
+        <!-- Add Expense — opens the modal (phones use the + button in the bottom bar) -->
+        <button id="open-modal-btn"
+          class="hidden items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 lg:flex">
+          <i data-lucide="plus" class="h-4 w-4"></i> Add Expense
+        </button>
+
+        <!-- Profile (top-right corner) -->
+        <button id="open-profile-btn" type="button" aria-label="Open my profile"
+          class="profile-chip flex items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-900/70 p-1 lg:pr-3.5">
+          <span class="js-avatar avatar h-8 w-8 text-xs"></span>
+          <span class="hidden text-left lg:block">
+            <span id="top-profile-name" class="block max-w-[10rem] truncate text-[13px] font-medium leading-tight text-zinc-100">Guest</span>
+            <span id="top-profile-sub" class="block text-[11px] leading-tight text-zinc-500">Set up profile</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================= MAIN GRID ======================= -->
+  <main class="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10">
+
+
+    <!-- Greeting + profile nudge -->
+    <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div class="min-w-0">
+        <h2 id="greeting" class="font-display text-[22px] font-semibold leading-tight text-zinc-50 sm:text-[26px]">Welcome back</h2>
+        <p class="mt-1 text-[13px] text-zinc-500">Here is how your money looks today.</p>
+      </div>
+      <button id="profile-nudge" type="button"
+        class="hidden w-full items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-left text-[12px] text-emerald-200 transition hover:bg-emerald-500/10 sm:inline-flex sm:w-auto">
+        <span class="flex items-center gap-2"><i data-lucide="user-plus" class="h-4 w-4 text-emerald-400"></i> Complete your profile</span>
+        <span id="profile-nudge-pct" class="num rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">0%</span>
+      </button>
+    </div>
+
+    <!-- Smart Budget Alert banner (filled by JS when an alert is active) -->
+    <div id="budget-banner" class="hidden" role="status" aria-live="polite"></div>
+
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+
+      <!-- ============ LEFT: KPIs + Spending Breakdown + Transactions ============ -->
+      <section class="min-w-0 space-y-6 xl:col-span-2">
+
+        <!-- KPI cards -->
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div class="rise rise-1 col-span-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:col-span-1 sm:p-5">
+            <div class="flex items-center justify-between">
+              <p class="text-[13px] text-zinc-400">Total Balance</p>
+              <i data-lucide="wallet" class="h-4 w-4 text-zinc-500"></i>
+            </div>
+            <p class="num mt-3 text-[22px] font-bold leading-none sm:text-[26px] text-zinc-50">{{ kpis.balance | inr }}</p>
+            <p class="mt-2 text-[11px] text-zinc-500">Across all accounts</p>
+          </div>
+
+          <div class="rise rise-2 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+            <div class="flex items-center justify-between">
+              <p class="text-[13px] text-zinc-400">Monthly Spend</p>
+              <i data-lucide="trending-down" class="h-4 w-4 text-rose-400"></i>
+            </div>
+            <p class="num mt-3 text-[22px] font-bold leading-none sm:text-[26px] text-rose-400">{{ kpis.monthly_spend | inr }}</p>
+            <p class="mt-2 text-[11px] text-zinc-500">This month so far</p>
+          </div>
+
+          <div class="rise rise-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+            <div class="flex items-center justify-between">
+              <p class="text-[13px] text-zinc-400">Net Savings</p>
+              <i data-lucide="piggy-bank" class="h-4 w-4 text-emerald-400"></i>
+            </div>
+            <p class="num mt-3 text-[22px] font-bold leading-none sm:text-[26px] text-emerald-400">{{ kpis.net_savings | inr }}</p>
+            <p class="mt-2 text-[11px] text-zinc-500">Income − expenses</p>
+          </div>
+        </div>
+
+        <!-- Spending Breakdown Chart Card -->
+        <div class="rise rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-display text-[15px] font-semibold text-zinc-100">Spending Breakdown</h2>
+            <span class="rounded-full bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-400">All Time</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="spending-chart"></canvas>
+          </div>
+          <div id="chart-legend" class="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]">
+            <!-- Legend injected by JS -->
+          </div>
+          <p id="chart-empty" class="hidden text-center text-[13px] text-zinc-500 py-8">
+            No expenses yet. Add a transaction to see the breakdown.
+          </p>
+        </div>
+
+        <!-- Recent transactions -->
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900">
+          <div class="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
+            <h2 class="font-display text-[15px] font-semibold text-zinc-100">Recent Transactions</h2>
+            <span class="rounded-full bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-400">{{ transactions | length }} records</span>
+          </div>
+
+          <ul class="scroll-slim max-h-[520px] divide-y divide-zinc-800/70 overflow-y-auto">
+            {% for tx in transactions %}
+            <li class="tx-row flex items-center gap-3.5 px-5 py-3.5"
+                data-tx-id="{{ tx.id }}"
+                data-tx-title="{{ tx.title }}"
+                data-tx-amount="{{ tx.amount }}"
+                data-tx-type="{{ tx.type }}"
+                data-tx-category="{{ tx.category }}"
+                data-tx-date="{{ tx.date }}"
+                data-tx-time="{{ tx.time }}"
+                data-tx-utr="{{ tx.utr }}"
+                data-tx-pm="{{ tx.payment_method }}">
+              <!-- Category icon chip -->
+              <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl
+                          {{ category_colors[tx.category]['bg'] }} ring-1 {{ category_colors[tx.category]['ring'] }}">
+                <i data-lucide="{{ category_colors[tx.category]['icon'] }}"
+                   class="h-4 w-4 {{ category_colors[tx.category]['text'] }}"></i>
+              </div>
+
+              <!-- Title + date -->
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-[14px] font-medium text-zinc-100">{{ tx.title }}</p>
+                <p class="mt-0.5 text-[12px] text-zinc-500">{{ tx.date }}{% if tx.time %} · {{ tx.time | time12 }}{% endif %}</p>
+              </div>
+
+              <!-- Category badge -->
+              <span class="hidden rounded-full px-2.5 py-1 text-[11px] font-medium
+                           {{ category_colors[tx.category]['badge'] }} sm:inline-block">
+                {{ tx.category }}
+              </span>
+
+              <!-- Amount -->
+              <span class="num w-28 shrink-0 text-right text-[14px] font-semibold tabular-nums
+                            {{ 'text-emerald-400' if tx.type == 'income' else 'text-zinc-100' }}">
+                {{ '+' if tx.type == 'income' else '−' }}{{ tx.amount | inr }}
+              </span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ RIGHT: AI Action Queue ============ -->
+      <aside class="grid grid-cols-1 content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
+        <div class="rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-emerald-500/[0.07] to-zinc-900 p-5 md:col-span-2 xl:col-span-1">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="pulse-dot h-2 w-2 rounded-full bg-emerald-400"></span>
+              <h2 class="font-display text-[15px] font-semibold text-zinc-100">AI Action Queue</h2>
+            </div>
+            <span class="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+              Agent active
+            </span>
+          </div>
+          <p class="mt-2 text-[12px] leading-relaxed text-zinc-400">
+            Your chief of staff spotted {{ action_queue | length }} money moves. Approve one and the agent executes it.
+          </p>
+        </div>
+
+        {% for action in action_queue %}
+        <div class="action-card rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition"
+             data-action-title="{{ action.title }}">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 ring-1 ring-amber-500/25">
+              <i data-lucide="{{ action.icon }}" class="h-4 w-4 text-amber-400"></i>
+            </div>
+            <span class="rounded-full bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-400">{{ action.tag }}</span>
+          </div>
+
+          <p class="action-text mt-3.5 text-[14px] font-medium leading-snug text-zinc-100">{{ action.text }}</p>
+          <p class="mt-1.5 text-[12px] text-zinc-500">{{ action.impact }}</p>
+
+          <button execute-btn
+            class="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400">
+            <i data-lucide="zap" class="h-4 w-4"></i> Approve &amp; Execute
+          </button>
+        </div>
+        {% endfor %}
+
+        <p class="px-1 text-[11px] leading-relaxed text-zinc-600 md:col-span-2 xl:col-span-1">
+          Actions are simulated in Phase 1. Real email &amp; API automation lands in Phase 4.
+        </p>
+      </aside>
+    </div>
+
+    <!-- ======================= AI AGENTS HUB ======================= -->
+    <section id="ai-agents" class="mt-6 scroll-mt-20" aria-labelledby="agents-title">
+      <div class="rounded-2xl border border-zinc-800 bg-zinc-900">
+
+        <!-- Hub header -->
+        <div class="flex flex-col gap-3 border-b border-zinc-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/30">
+              <i data-lucide="bot" class="h-5 w-5 text-emerald-400"></i>
+            </div>
+            <div>
+              <h2 id="agents-title" class="font-display text-[15px] font-semibold text-zinc-100">AI Agents</h2>
+              <p class="mt-0.5 text-[12px] text-zinc-500">Automated money workflows and smart insights</p>
+            </div>
+          </div>
+          <!-- Gemini connection indicator (filled by JS; never shows the key) -->
+          <div id="gemini-status" class="flex items-center gap-2 text-[11px]" role="status" aria-live="polite"></div>
+        </div>
+
+        <!-- Tabs -->
+        <div role="tablist" aria-label="AI agents" class="scroll-slim flex gap-2 overflow-x-auto border-b border-zinc-800 px-5 py-3">
+          <button type="button" role="tab" id="tab-budget" data-tab="budget" aria-selected="true" aria-controls="panel-budget" tabindex="0"
+            class="agent-tab flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[13px] font-medium text-zinc-400 transition hover:text-zinc-100">
+            <i data-lucide="gauge" class="h-4 w-4"></i> Smart Budget Alerts
+            <span id="tab-budget-dot" class="hidden h-2 w-2 rounded-full bg-amber-400"></span>
+          </button>
+          <button type="button" role="tab" id="tab-analysis" data-tab="analysis" aria-selected="false" aria-controls="panel-analysis" tabindex="-1"
+            class="agent-tab flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[13px] font-medium text-zinc-400 transition hover:text-zinc-100">
+            <i data-lucide="scan-search" class="h-4 w-4"></i> AI Expense Analysis
+          </button>
+          <button type="button" role="tab" id="tab-reminders" data-tab="reminders" aria-selected="false" aria-controls="panel-reminders" tabindex="-1"
+            class="agent-tab flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[13px] font-medium text-zinc-400 transition hover:text-zinc-100">
+            <i data-lucide="bell-ring" class="h-4 w-4"></i> Financial Reminders
+          </button>
+          <button type="button" role="tab" id="tab-report" data-tab="report" aria-selected="false" aria-controls="panel-report" tabindex="-1"
+            class="agent-tab flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[13px] font-medium text-zinc-400 transition hover:text-zinc-100">
+            <i data-lucide="file-bar-chart" class="h-4 w-4"></i> Monthly AI Reports
+          </button>
+        </div>
+
+        <div class="p-5">
+
+          <!-- ---------- Smart Budget Alerts ---------- -->
+          <div id="panel-budget" role="tabpanel" aria-labelledby="tab-budget" class="space-y-5">
+            <form id="budget-form" class="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div class="sm:w-64">
+                <label for="budget-input" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Monthly budget (₹)</label>
+                <input id="budget-input" type="number" min="1" step="1" inputmode="numeric" placeholder="10000"
+                  class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <button id="budget-save-btn" type="submit"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="save" class="h-4 w-4"></i> Save &amp; check
+              </button>
+              <button id="budget-check-btn" type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[13px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="refresh-cw" class="h-4 w-4"></i> Refresh AI tips
+              </button>
+            </form>
+            <div id="budget-meter" class="rounded-xl border border-zinc-800 bg-zinc-950 p-4"></div>
+            <div>
+              <h3 class="mb-2 text-[13px] font-semibold text-zinc-200">Active alerts</h3>
+              <div id="budget-alerts" class="space-y-3" aria-live="polite"></div>
+            </div>
+            <p class="text-[11px] text-zinc-600">An alert is created once when you pass 80% and once at 100% of your monthly budget. FinMate re-checks automatically after every expense you add.</p>
+          </div>
+
+          <!-- ---------- 3. AI Expense Analysis ---------- -->
+          <div id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" class="hidden space-y-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p class="text-[13px] text-zinc-400">Finds unusual or avoidable spending and explains your categories. Tip: open any transaction and tap <span class="text-zinc-200">AI Analyze</span> to review a single expense.</p>
+              <button id="analysis-btn" type="button"
+                class="flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="scan-search" class="h-4 w-4"></i> Analyze this month
+              </button>
+            </div>
+            <div id="analysis-output" aria-live="polite"></div>
+          </div>
+
+          <!-- ---------- 4. Financial Reminders ---------- -->
+          <div id="panel-reminders" role="tabpanel" aria-labelledby="tab-reminders" class="hidden space-y-5">
+            <form id="reminder-form" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto_auto] lg:items-end">
+              <div>
+                <label for="rem-title" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Bill name</label>
+                <input id="rem-title" type="text" maxlength="80" required placeholder="e.g. Electricity bill"
+                  class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="rem-amount" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Amount (₹, optional)</label>
+                <input id="rem-amount" type="number" min="0" step="0.01" placeholder="1850"
+                  class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="rem-date" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Due date</label>
+                <input id="rem-date" type="date" required
+                  class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <label class="flex cursor-pointer items-center gap-2 pb-2.5 text-[12px] text-zinc-400">
+                <input id="rem-recurring" type="checkbox" class="h-4 w-4 rounded border-zinc-700 bg-zinc-950 accent-emerald-500" /> Repeats monthly
+              </label>
+              <button id="rem-add-btn" type="submit"
+                class="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-[13px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="plus" class="h-4 w-4"></i> Add bill
+              </button>
+            </form>
+
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <h3 class="text-[13px] font-semibold text-zinc-200">Upcoming bills</h3>
+              <button id="rem-run-btn" type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="bell-ring" class="h-4 w-4"></i> Generate reminders
+              </button>
+            </div>
+            <div id="reminder-list" class="space-y-3" aria-live="polite"></div>
+            <p class="text-[11px] text-zinc-600">FinMate only reminds you. It never pays a bill or moves money. “Mark paid” just updates this list.</p>
+          </div>
+
+          <!-- ---------- 5. Monthly AI Reports ---------- -->
+          <div id="panel-report" role="tabpanel" aria-labelledby="tab-report" class="hidden space-y-4">
+            <form id="report-form" class="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div class="sm:w-56">
+                <label for="report-month" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Month</label>
+                <input id="report-month" type="month"
+                  class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <button id="report-btn" type="submit"
+                class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="file-bar-chart" class="h-4 w-4"></i> Generate report
+              </button>
+              <button id="report-refresh-btn" type="button"
+                class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[13px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <i data-lucide="refresh-cw" class="h-4 w-4"></i> Regenerate
+              </button>
+            </form>
+            <div id="report-output" aria-live="polite"></div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+  </main>
+  </div><!-- /content wrapper -->
+
+  <!-- ======================= BOTTOM BAR (phones / tablets) ======================= -->
+  <nav id="bottom-nav" class="bottom-pad fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur lg:hidden" aria-label="Quick actions">
+    <div class="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-1">
+      <button id="open-scan-btn-mobile" type="button" class="bn-item" aria-label="Scan Receipt">
+        <i data-lucide="scan-line" class="h-5 w-5"></i><span>Scan</span>
+      </button>
+      <button id="open-voice-btn-mobile" type="button" class="bn-item" aria-label="Voice Input">
+        <i data-lucide="mic" class="h-5 w-5"></i><span>Voice</span>
+      </button>
+      <button id="open-modal-btn-mobile" type="button" aria-label="Add Expense"
+        class="mx-auto -mt-5 mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/30 ring-4 ring-zinc-950 transition active:scale-95">
+        <i data-lucide="plus" class="h-6 w-6"></i>
+      </button>
+      <button id="open-affordability-btn-mobile" type="button" class="bn-item" aria-label="Affordability Simulator">
+        <i data-lucide="calculator" class="h-5 w-5"></i><span>Simulator</span>
+      </button>
+      <button id="open-agents-btn-mobile" type="button" class="bn-item" aria-label="AI Agents">
+        <i data-lucide="bot" class="h-5 w-5"></i><span>Agents</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ======================= ADD EXPENSE MODAL ======================= -->
+  <div id="expense-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="modal-title"
+         class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl max-h-[92vh] overflow-y-auto sm:p-6">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="font-display text-lg font-semibold text-zinc-50">Add a transaction</h3>
+        <button id="close-modal-btn" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <!-- Posts to /add; Flask saves it and redirects back — the dashboard refreshes with the new row -->
+      <form action="/add" method="POST" class="mt-5 space-y-4">
+
+        <div>
+          <label for="title" class="mb-1.5 block text-[13px] font-medium text-zinc-300">What was it for?</label>
+          <input id="title" name="title" type="text" required placeholder="e.g. Zomato dinner"
+            class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label for="amount" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Amount (₹)</label>
+            <input id="amount" name="amount" type="number" step="0.01" min="0.01" required placeholder="450"
+              class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label for="date" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Date</label>
+            <input id="date" name="date" type="date"
+              class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Income / expense toggle -->
+        <div>
+          <span class="mb-1.5 block text-[13px] font-medium text-zinc-300">Type</span>
+          <div class="grid grid-cols-2 gap-2" id="type-toggle">
+            <label class="cursor-pointer">
+              <input type="radio" name="type" value="expense" checked class="peer sr-only" />
+              <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                            peer-checked:border-rose-500/60 peer-checked:bg-rose-500/10 peer-checked:text-rose-300">
+                <i data-lucide="arrow-up-right" class="h-4 w-4"></i> Expense
+              </span>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="type" value="income" class="peer sr-only" />
+              <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                            peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300">
+                <i data-lucide="arrow-down-left" class="h-4 w-4"></i> Income
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label for="category" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Category</label>
+          <select id="category" name="category"
+            class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+            {% for c in categories %}
+            {% if c != "Income" %}<option value="{{ c }}">{{ c }}</option>{% endif %}
+            {% endfor %}
+          </select>
+        </div>
+
+        <button type="submit"
+          class="mt-2 w-full rounded-lg bg-emerald-500 py-3 text-[14px] font-semibold text-zinc-950 transition hover:bg-emerald-400">
+          Save transaction
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= SCAN RECEIPT MODAL (Tesseract.js OCR) ======================= -->
+  <div id="scan-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="scan-modal-title"
+         class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl max-h-[92vh] overflow-y-auto sm:p-6">
+      <div class="flex items-center justify-between">
+        <h3 id="scan-modal-title" class="font-display text-lg font-semibold text-zinc-50">Scan Receipt</h3>
+        <button id="close-scan-btn" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+
+        <!-- OCR Controls -->
+        <div class="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label class="block text-[13px] font-medium text-zinc-300 mb-1">Upload Receipt</label>
+            <input id="scan-file-input" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" aria-hidden="true" />
+            <div id="drop-zone" class="drop-zone rounded-2xl p-4 text-center cursor-pointer hover:opacity-80 transition-opacity" tabindex="0" aria-label="Drag and drop a receipt image">
+              <i id="drop-icon" data-lucide="upload-cloud" class="mx-auto h-8 w-8 text-zinc-500"></i>
+              <p id="drop-text" class="mt-2 text-[14px] text-zinc-300">Drag &amp; drop a receipt image</p>
+              <p class="text-xs text-zinc-500">JPG, PNG, WebP · Max 10 MB</p>
+            </div>
+            <img id="preview-img" src="" alt="Receipt preview" class="hidden mt-4 max-h-48 rounded-lg border border-zinc-700 object-contain" />
+          </div>
+          <div>
+            <label class="block text-[13px] font-medium text-zinc-300 mb-1">Tesseract OCR</label>
+            <div class="space-y-2">
+              <button id="start-ocr-btn" class="flex items-center gap-2 rounded-lg bg-emerald-500/20 px-4 py-2 text-[13px] font-medium text-emerald-400 transition hover:bg-emerald-500/30">
+                <i data-lucide="zap" class="h-4 w-4"></i> Start OCR
+              </button>
+              <div id="ocr-status" class="text-xs text-zinc-500"></div>
+              <progress id="ocr-progress" class="w-full h-2 rounded-md mt-1 bg-zinc-800/50" max="100" value="0" disabled></progress>
+            </div>
+          </div>
+        </div>
+
+        <!-- OCR Result / Confirmation Form -->
+        <div id="ocr-result" class="hidden space-y-4">
+          <!-- Extracted text preview -->
+          <div id="ocr-text-preview" class="rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-200 h-[120px] overflow-y-auto">
+            <p class="text-zinc-500 italic">OCR text will appear here...</p>
+          </div>
+          <button id="toggle-text-btn" class="mt-2 text-[12px] text-emerald-400 underline underline-offset-2">View full OCR text</button>
+
+          <!-- Confirmation form -->
+          <form id="ocr-confirm-form" class="space-y-3">
+            <!-- Merchant / Title -->
+            <div>
+              <label class="block text-[12px] font-medium text-zinc-300">Merchant / Title</label>
+              <input id="ocr-title" name="title" type="text" required
+                class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                placeholder="e.g. Swiggy" />
+            </div>
+
+            <!-- Amount -->
+            <div>
+              <label class="block text-[12px] font-medium text-zinc-300">Amount (₹)</label>
+              <input id="ocr-amount" name="amount" type="number" step="0.01" min="0.01" required
+                class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                placeholder="e.g. 450" />
+            </div>
+
+            <!-- Category -->
+            <div>
+              <label class="block text-[12px] font-medium text-zinc-300">Category</label>
+              <select id="ocr-category" name="category"
+                class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                {% for c in categories %}
+                {% if c != "Income" %}<option value="{{ c }}">{{ c }}</option>{% endif %}
+                {% endfor %}
+              </select>
+            </div>
+
+            <!-- Date -->
+            <div>
+              <label class="block text-[12px] font-medium text-zinc-300">Date</label>
+              <input id="ocr-date" name="date" type="date"
+                class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+            </div>
+
+            <!-- OCR confidence / hidden text display -->
+            <div id="ocr-hidden-text" class="hidden space-y-2">
+              <label class="block text-[11px] font-medium text-zinc-400">Extracted OCR Text (editable)</label>
+              <textarea id="ocr-text-area" rows="3" class="w-full rounded-lg border border-zinc-600 bg-zinc-900 p-3 text-xs text-zinc-300 resize-y" readonly>Loading OCR text…</textarea>
+              <small class="text-zinc-500">Review &amp; correct the text above. The AI will use this to extract your transaction.</small>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex gap-3 pt-3 border-t border-zinc-700">
+              <button type="button" id="ocr-cancel-btn"
+                class="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 py-2 text-[12px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100">
+                Cancel
+              </button>
+              <button type="button" id="ocr-save-btn"
+                class="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400">
+                <i data-lucide="check" class="h-3.5 w-3.5 mr-1"></i> Confirm &amp; Save
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Loading state -->
+        <div id="ocr-loading" class="hidden flex flex-col items-center gap-4 py-8">
+          <div class="relative">
+            <div class="h-16 w-16 border-4 border-zinc-700 border-t-emerald-500 rounded-full animate-spin"></div>
+          </div>
+          <p class="text-[14px] text-zinc-300">Reading receipt with Tesseract.js…</p>
+        </div>
+
+        <!-- Error state -->
+        <div id="ocr-error" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/30 p-4 text-center">
+          <i id="ocr-error-icon" data-lucide="alert-triangle" class="mx-auto h-6 w-6 text-rose-400"></i>
+          <p id="ocr-error-text" class="mt-2 text-[13px] text-rose-300"></p>
+          <button id="ocr-error-dismiss" type="button" class="mt-3 text-[12px] text-emerald-400 hover:underline">Try another image</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= VOICE INPUT MODAL ======================= -->
+  <div id="voice-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="voice-modal-title"
+         class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl max-h-[92vh] overflow-y-auto sm:p-6">
+      <div class="flex items-center justify-between">
+        <h3 id="voice-modal-title" class="font-display text-lg font-semibold text-zinc-50">Voice Input</h3>
+        <button id="close-voice-btn" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+
+        <!-- Language toggle -->
+        <div>
+          <span class="mb-1.5 block text-[13px] font-medium text-zinc-300">Language</span>
+          <div class="grid grid-cols-2 gap-2" id="lang-toggle">
+            <label class="cursor-pointer">
+              <input type="radio" name="voice-lang" value="en-IN" checked class="peer sr-only" />
+              <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                            peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300">
+                <i data-lucide="globe" class="h-4 w-4"></i> English (India)
+              </span>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="voice-lang" value="hi-IN" class="peer sr-only" />
+              <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                            peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300">
+                <i data-lucide="message-square" class="h-4 w-4"></i> Hindi (India)
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Mic button + status -->
+        <div class="flex flex-col items-center gap-4">
+          <button id="voice-mic-btn" type="button" aria-label="Start listening" aria-pressed="false"
+            class="relative flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/15 ring-2 ring-emerald-500/30 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50">
+            <span id="voice-mic-icon" class="flex items-center justify-center"><i data-lucide="mic" class="h-10 w-10 text-emerald-400"></i></span>
+            <span class="pointer-events-none absolute inset-0 rounded-full border-4 border-emerald-500/30"></span>
+          </button>
+
+          <div class="w-full text-center">
+            <p id="voice-status" class="text-[13px] text-zinc-400" role="status" aria-live="polite">Tap the mic and speak</p>
+            <p id="voice-transcript" class="mt-2 min-h-[40px] text-[14px] font-medium italic text-zinc-100"></p>
+
+            <!-- Always visible: shows what was heard (editable) and works as a typing fallback -->
+            <div id="voice-fallback" class="mt-3 rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-left text-sm text-zinc-300 transition focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500">
+              <label for="voice-text-fallback" class="mb-1 block text-[11px] text-zinc-500">What I heard (you can edit it), or type it here:</label>
+              <input type="text" id="voice-text-fallback" autocomplete="off" maxlength="300"
+                class="w-full rounded-lg border-0 bg-transparent px-1 py-2 text-[13px] text-zinc-200 outline-none"
+                placeholder="e.g. Spent 300 on petrol" />
+            </div>
+          </div>
+
+          <button id="voice-save-btn" type="button" disabled
+            class="w-full rounded-lg bg-emerald-500/20 px-4 py-2.5 text-[13px] font-semibold text-emerald-400 transition hover:bg-emerald-500/30 opacity-50 cursor-not-allowed">
+            <i data-lucide="save" class="h-4 w-4 inline mr-1"></i> Save Expense
+          </button>
+        </div>
+
+        <!-- Error state -->
+        <div id="voice-error" class="hidden rounded-lg bg-rose-500/10 border border-rose-500/30 p-4 text-center">
+          <i id="voice-error-icon" data-lucide="alert-triangle" class="mx-auto h-6 w-6 text-rose-400"></i>
+          <p id="voice-error-text" class="mt-2 text-[13px] text-rose-300"></p>
+          <button id="voice-error-dismiss" type="button" class="mt-3 text-[12px] text-emerald-400 hover:underline">Try again</button>
+        </div>
+
+        <p class="text-center text-[11px] text-zinc-500">
+          Examples: <span class="text-zinc-400">"I spent 200 rupees on momos"</span> /
+          <span class="text-zinc-400">"Maine 500 rupay petrol pe kharch kiye"</span>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= TRANSACTION DETAILS MODAL ======================= -->
+  <div id="details-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="details-modal-title"
+         class="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl max-h-[92vh] overflow-y-auto sm:p-6">
+      <div class="flex items-center justify-between">
+        <h3 id="details-modal-title" class="font-display text-lg font-semibold text-zinc-50">Transaction Details</h3>
+        <button id="close-details-btn" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+
+        <!-- Title + Category -->
+        <div class="flex items-center gap-3">
+          <div id="details-icon" class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-zinc-800">
+            <i data-lucide="circle" class="h-6 w-6 text-zinc-400"></i>
+          </div>
+          <div>
+            <p id="details-title" class="text-[16px] font-semibold text-zinc-100"></p>
+            <span id="details-category" class="mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-zinc-800 text-zinc-300"></span>
+          </div>
+        </div>
+
+        <!-- Amount + Status -->
+        <div class="flex items-center justify-between pt-2 border-t border-zinc-800">
+          <p id="details-amount" class="num text-[22px] font-bold text-zinc-100"></p>
+          <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-400">Completed ✓</span>
+        </div>
+
+        <div class="space-y-3 pt-2 border-t border-zinc-800">
+          <!-- Date & Time -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-zinc-400">
+              <i data-lucide="calendar" class="h-4 w-4"></i>
+              <span class="text-[13px]">Date</span>
+            </div>
+            <p id="details-date" class="num text-[13px] font-medium text-zinc-100"></p>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-zinc-400">
+              <i data-lucide="clock" class="h-4 w-4"></i>
+              <span class="text-[13px]">Time</span>
+            </div>
+            <p id="details-time" class="num text-[13px] font-medium text-zinc-100"></p>
+          </div>
+
+          <!-- Payment Method -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-zinc-400">
+              <i data-lucide="credit-card" class="h-4 w-4"></i>
+              <span class="text-[13px]">Payment Method</span>
+            </div>
+            <p id="details-pm" class="num text-[13px] font-medium text-zinc-100"></p>
+          </div>
+
+          <!-- UTR Reference -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-zinc-400">
+              <i data-lucide="hash" class="h-4 w-4"></i>
+              <span class="text-[13px]">UTR Reference</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <p id="details-utr" class="num text-[13px] font-mono font-medium text-zinc-100"></p>
+              <button id="copy-utr-btn" type="button"
+                class="rounded-lg bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:bg-zinc-700 hover:text-zinc-100">
+                <i data-lucide="copy" class="h-3.5 w-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 flex gap-3">
+          <button id="details-analyze-btn" type="button"
+            class="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2.5 text-[13px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20">
+            <i data-lucide="scan-search" class="h-4 w-4"></i> AI Analyze
+          </button>
+          <button id="details-close-btn" type="button"
+            class="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 py-2.5 text-[13px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= AFFORDABILITY SIMULATOR MODAL ======================= -->
+  <div id="affordability-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="affordability-modal-title"
+         class="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900 p-5 shadow-2xl max-h-[92vh] overflow-y-auto sm:p-6">
+      <div class="flex items-center justify-between">
+        <h3 id="affordability-modal-title" class="font-display text-lg font-semibold text-zinc-50">Affordability Simulator</h3>
+        <button id="close-affordability-btn" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+
+        <!-- Input form -->
+        <form id="affordability-form" class="space-y-4">
+          <div>
+            <label class="block text-[13px] font-medium text-zinc-300">What do you want to buy?</label>
+            <input id="affordability-name" name="item" type="text"
+              class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              placeholder="e.g. Goa Trip" />
+          </div>
+
+          <div>
+            <label class="block text-[13px] font-medium text-zinc-300">Cost (₹)</label>
+            <input id="affordability-cost" name="cost" type="number" min="1"
+              class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-[13px] font-medium text-zinc-300">Purchase Type</label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="purchase_type" value="one-time" checked class="peer sr-only" />
+                <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                              peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300">
+                  <i data-lucide="package" class="h-4 w-4"></i> One-time Purchase
+                </span>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="purchase_type" value="emi" class="peer sr-only" />
+                <span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition
+                              peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300">
+                  <i data-lucide="zap" class="h-4 w-4"></i> Monthly EMI / Recurring
+                </span>
+              </label>
+            </div>
+          </div>
+        </form>
+
+        <!-- Loading / Result state -->
+        <div id="affordability-result" class="hidden space-y-4 pt-4">
+          <!-- Verdict badge -->
+          <div id="verdict-badge" class="rounded-xl p-4 flex items-center gap-4">
+            <span id="verdict-icon" class="flex h-10 w-10 items-center justify-center rounded-full"></span>
+            <div>
+              <p id="verdict-text" class="font-semibold text-[16px]"></p>
+              <p id="verdict-subtext" class="text-sm text-zinc-400 mt-0.5"></p>
+            </div>
+          </div>
+
+          <!-- Balance after -->
+          <div>
+            <p class="text-[12px] text-zinc-400">Projected remaining balance</p>
+            <p id="balance-after" class="num text-[20px] font-bold"></p>
+            <span id="engine-badge" class="mt-1.5 hidden rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400"></span>
+          </div>
+
+          <!-- Impact summary -->
+          <p id="impact-summary" class="text-zinc-400 text-sm"></p>
+
+          <!-- Actionable tips -->
+          <div id="actionable-tips" class="space-y-2 text-zinc-300 text-sm">
+            <p class="text-zinc-500">Loading tips…</p>
+          </div>
+        </div>
+
+        <div id="affordability-loading" class="hidden flex flex-col items-center gap-4 py-8">
+          <div class="relative">
+            <div class="h-16 w-16 border-4 border-zinc-700 border-t-emerald-500 rounded-full animate-spin"></div>
+          </div>
+          <p class="text-[14px] text-zinc-300">Analyzing your finances with AI…</p>
+        </div>
+
+        <!-- Analyze button -->
+        <button type="button" id="affordability-analyze-btn"
+          class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-[14px] font-semibold text-zinc-950 transition hover:bg-emerald-400 mt-4">
+          <i data-lucide="calculator" class="h-4 w-4 inline mr-2"></i> Analyze Affordability
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= PROFILE MODAL ======================= -->
+  <div id="profile-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="profile-modal-title"
+         class="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl">
+
+      <div class="flex items-center justify-between border-b border-zinc-800 px-5 py-4 sm:px-6">
+        <div>
+          <h3 id="profile-modal-title" class="font-display text-lg font-semibold text-zinc-50">My Profile</h3>
+          <p class="mt-0.5 text-[12px] text-zinc-500">Tell FinMate a little about you. It is saved to your FinMate database only.</p>
+        </div>
+        <button id="close-profile-btn" type="button" aria-label="Close" class="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <form id="profile-form" class="flex min-h-0 flex-1 flex-col" novalidate>
+        <div class="scroll-slim min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+
+          <!-- Photo + completeness -->
+          <div class="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-5">
+            <span id="pf-avatar-preview" class="avatar h-20 w-20 text-2xl"></span>
+            <div class="w-full min-w-0 flex-1">
+              <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
+                <button id="pf-photo-btn" type="button" class="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-[12px] font-medium text-zinc-200 transition hover:border-zinc-600">
+                  <i data-lucide="camera" class="h-4 w-4 text-emerald-400"></i> Upload photo
+                </button>
+                <button id="pf-photo-remove" type="button" class="flex items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-2 text-[12px] font-medium text-zinc-400 transition hover:text-zinc-100">
+                  <i data-lucide="trash-2" class="h-4 w-4"></i> Remove
+                </button>
+                <input id="pf-photo-input" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" />
+              </div>
+              <div class="mt-3">
+                <div class="flex items-center justify-between text-[12px]">
+                  <span class="text-zinc-400">Profile completeness</span>
+                  <span id="pf-pct" class="num font-semibold text-emerald-300">0%</span>
+                </div>
+                <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pf-track">
+                  <div id="pf-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Personal details -->
+          <div>
+            <h4 class="mb-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Personal details</h4>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="pf-name" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Full name</label>
+                <input id="pf-name" type="text" maxlength="80" autocomplete="name" placeholder="e.g. Aarav Sharma" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-email" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Email</label>
+                <input id="pf-email" type="email" maxlength="120" autocomplete="email" inputmode="email" placeholder="you@example.com" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-phone" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Phone</label>
+                <input id="pf-phone" type="tel" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-dob" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Date of birth</label>
+                <input id="pf-dob" type="date" autocomplete="bday" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-city" class="mb-1.5 block text-[13px] font-medium text-zinc-300">City</label>
+                <input id="pf-city" type="text" maxlength="60" autocomplete="address-level2" placeholder="e.g. Indore" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-occupation" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Occupation</label>
+                <input id="pf-occupation" type="text" maxlength="80" autocomplete="organization-title" placeholder="e.g. Software engineer" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Money profile -->
+          <div>
+            <h4 class="mb-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-500">Money profile</h4>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="pf-income" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Monthly income (₹)</label>
+                <input id="pf-income" type="number" min="0" step="1" inputmode="numeric" placeholder="50000" class="num w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="pf-goal" class="mb-1.5 block text-[13px] font-medium text-zinc-300">Main financial goal</label>
+                <select id="pf-goal" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[14px] text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                  <option value="">Choose a goal</option>
+                  <option>Emergency fund</option>
+                  <option>Save for a home</option>
+                  <option>Save for education</option>
+                  <option>Travel</option>
+                  <option>Retirement</option>
+                  <option>Clear debt</option>
+                  <option>Grow investments</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <span class="mb-1.5 block text-[13px] font-medium text-zinc-300">Comfort with risk</span>
+                <div class="grid grid-cols-3 gap-2">
+                  <label class="cursor-pointer"><input type="radio" name="pf-risk" value="Low" class="peer sr-only" /><span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500">Low</span></label>
+                  <label class="cursor-pointer"><input type="radio" name="pf-risk" value="Medium" class="peer sr-only" /><span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500">Medium</span></label>
+                  <label class="cursor-pointer"><input type="radio" name="pf-risk" value="High" class="peer sr-only" /><span class="flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-[13px] font-medium text-zinc-400 transition peer-checked:border-emerald-500/60 peer-checked:bg-emerald-500/10 peer-checked:text-emerald-300 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500">High</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p id="pf-error" class="hidden rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-300" role="alert"></p>
+        </div>
+
+        <div class="flex flex-col-reverse gap-2 border-t border-zinc-800 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+          <button id="pf-reset" type="button" class="flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-5 py-2.5 text-[13px] font-semibold text-rose-300 transition hover:bg-rose-500/20 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-60 sm:mr-auto">
+            <i data-lucide="log-out" class="h-4 w-4"></i> Logout &amp; Reset
+          </button>
+          <button id="pf-cancel" type="button" class="rounded-lg border border-zinc-700 bg-zinc-900 px-5 py-2.5 text-[13px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100">Cancel</button>
+          <button id="pf-save" type="submit" class="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-5 py-2.5 text-[13px] font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60">
+            <i data-lucide="check" class="h-4 w-4"></i> Save profile
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================= TOASTS ======================= -->
+  <div id="toast-container" class="pointer-events-none fixed bottom-24 left-3 right-3 z-[60] flex flex-col gap-2.5 sm:left-auto sm:w-80 lg:bottom-5 lg:right-5"></div>
+
+  <!-- ======================= SCRIPTS ======================= -->
+  <script>
+    // ---------- Toast helper ----------
+    function showToast(heading, detail, icon = "check-circle-2") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      toast.className =
+        "toast flex items-start gap-3 rounded-xl border border-zinc-700 bg-zinc-800 p-3.5 shadow-xl";
+
+      const iconEl = document.createElement("i");
+      iconEl.setAttribute("data-lucide", icon);
+      iconEl.className = "h-5 w-5 shrink-0 text-emerald-400";
+
+      const textWrap = document.createElement("div");
+      const h = document.createElement("p");
+      h.className = "text-[13px] font-semibold text-zinc-100";
+      h.textContent = heading;
+      const p = document.createElement("p");
+      p.className = "mt-0.5 text-[12px] text-zinc-400";
+      p.textContent = detail;
+      textWrap.append(h, p);
+
+      toast.append(iconEl, textWrap);
+      container.append(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.style.transition = "opacity 0.3s";
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    // ---------- Global error helper ----------
+    function showError(msg) {
+      showToast("Error", msg, "alert-triangle");
+    }
+
+    // ---------- "Transaction added" toast after redirect from /add ----------
+    if (new URLSearchParams(location.search).get("added") === "1") {
+      showToast("Transaction saved", "Added to SQLite — dashboard updated.");
+      history.replaceState(null, "", location.pathname);
+    }
+
+    // ---------- Generic modal open/close helpers ----------
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+    function closeOnBackdrop(id) {
+      const m = document.getElementById(id);
+      m.addEventListener("click", (e) => { if (e.target === m) closeModal(id); });
+    }
+    function closeOnEscape(id) {
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(id); });
+    }
+
+    // Add Expense modal
+    const expenseModal = document.getElementById("expense-modal");
+    const openExpenseBtn = document.getElementById("open-modal-btn");
+    const closeExpenseBtn = document.getElementById("close-modal-btn");
+    openExpenseBtn.addEventListener("click", () => {
+      openModal("expense-modal");
+      document.getElementById("date").valueAsDate = new Date();
+      document.getElementById("title").focus();
+    });
+    closeExpenseBtn.addEventListener("click", () => closeModal("expense-modal"));
+    closeOnBackdrop("expense-modal");
+    closeOnEscape("expense-modal");
+
+    // ---------- MODEL SELECTOR (top header dropdown) ----------
+    const MODELS = {{ allowed_models | tojson }};
+    const DEFAULT_MODEL = {{ default_model | tojson }};
+
+    function getSelectedModel() {
+      return document.getElementById("aiModelSelect").value;
+    }
+
+    // Initialize from localStorage
+    const modelSelectEl = document.getElementById("aiModelSelect");
+    const savedModel = localStorage.getItem('finmate_selected_model') || DEFAULT_MODEL;
+    modelSelectEl.value = savedModel;
+    if (modelSelectEl.value !== savedModel) {   // stale/removed model id (e.g. an old 2.5 choice)
+      modelSelectEl.value = DEFAULT_MODEL;
+      localStorage.setItem('finmate_selected_model', DEFAULT_MODEL);
+    }
+
+    // Save on change
+    document.getElementById("aiModelSelect").addEventListener("change", (e) => {
+      localStorage.setItem('finmate_selected_model', e.target.value);
+    });
+
+    // ---------- SCAN RECEIPT MODAL ----------
+    const dropZone = document.getElementById("drop-zone");
+    const fileInput = document.getElementById("scan-file-input");
+    const preview = document.getElementById("ocr-result");
+    const previewImg = document.getElementById("preview-img");
+    const loading = document.getElementById("ocr-loading");
+    const errorDiv = document.getElementById("ocr-error");
+    const errorText = document.getElementById("ocr-error-text");
+    const dismissErrorBtn = document.getElementById("ocr-error-dismiss");
+    const textToggle = document.getElementById("toggle-text-btn");
+    const textPreview = document.getElementById("ocr-text-preview");
+    const textArea = document.getElementById("ocr-text-area");
+    const confirmForm = document.getElementById("ocr-confirm-form");
+    const cancelBtn = document.getElementById("ocr-cancel-btn");
+    const saveBtn = document.getElementById("ocr-save-btn");
+    const startOcrBtn = document.getElementById("start-ocr-btn");
+    const ocrStatus = document.getElementById("ocr-status");
+    const ocrProgress = document.getElementById("ocr-progress");
+
+    function openScanModal() {
+      openModal("scan-modal");
+      resetScanModal();
+    }
+    function closeScanModal() {
+      closeModal("scan-modal");
+      resetScanModal();
+    }
+    function resetScanModal() {
+      dropZone.classList.remove("hidden", "drag-active");
+      preview.classList.add("hidden");
+      loading.classList.add("hidden");
+      errorDiv.classList.add("hidden");
+      fileInput.value = "";
+      previewImg.src = "";
+      previewImg.classList.add("hidden");
+      textPreview.classList.remove("hidden");
+      textArea.parentElement.classList.add("hidden");
+      confirmForm.reset();
+      saveBtn.disabled = true;
+    }
+
+    // Drag & drop
+    ["dragenter", "dragover"].forEach(evt => {
+      dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add("drag-active"); });
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.remove("drag-active"); });
+    });
+    dropZone.addEventListener("drop", e => {
+      if (e.dataTransfer.files.length) {
+        fileInput.files = e.dataTransfer.files;
+        handleFileSelect(e.dataTransfer.files[0]);
+      }
+    });
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+    fileInput.addEventListener("change", () => { if (fileInput.files.length) handleFileSelect(fileInput.files[0]); });
+
+    function handleFileSelect(file) {
+      if (!file.type.match(/^image\/(jpeg|png|webp)$/)) {
+        showError("Unsupported file type. Use JPG, PNG, or WebP.");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showError("File too large. Max 10 MB.");
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      previewImg.src = url;
+      previewImg.classList.remove("hidden");
+      dropZone.classList.add("hidden");
+      saveBtn.disabled = true;
+      startOcrBtn.click();   // auto-scan after choosing the image
+    }
+
+    // OCR handling
+    async function runTesseract(file) {
+      const worker = await Tesseract.createWorker('eng', 1, {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            ocrProgress.value = m.progress * 100;
+            ocrStatus.textContent = `Reading receipt text… ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+      try {
+        const { data: { text } } = await worker.recognize(file);
+        return text.trim();
+      } finally {
+        await worker.terminate();
+      }
+    }
+
+    startOcrBtn.addEventListener("click", async () => {
+      const file = fileInput.files[0];
+      if (!file) { showError("Please choose a receipt image first."); return; }
+
+      preview.classList.add("hidden");
+      loading.classList.remove("hidden");
+      ocrProgress.value = 0;
+      ocrStatus.textContent = "Starting OCR…";
+
+      try {
+        const text = await runTesseract(file);
+        if (!text) throw new Error("No text found in the image.");
+        const parsed = smartParseOCR(text);
+
+        document.getElementById("ocr-title").value = parsed.title || "";
+        document.getElementById("ocr-amount").value = parsed.amount || "";
+        document.getElementById("ocr-category").value = parsed.category || "Miscellaneous";
+        document.getElementById("ocr-date").value = parsed.date;
+
+        textPreview.textContent = text;
+        textArea.value = text;
+        preview.classList.remove("hidden");
+        saveBtn.disabled = false;
+      } catch (err) {
+        showError("OCR failed: " + (err.message || "Could not read the image. Try a clearer photo."));
+      } finally {
+        loading.classList.add("hidden");
+      }
+    });
+
+    // Smart parser for receipt OCR text
+        function smartParseOCR(text) {
+      const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+      const today = new Date().toISOString().split("T")[0];
+      const result = { title: "", amount: null, category: "Miscellaneous", date: today };
+      const toNum = s => parseFloat(s.replace(/,/g, ""));
+      const numsIn = line => (line.match(/\d[\d,]*\.?\d*/g) || []).map(toNum).filter(n => !isNaN(n));
+
+      // ---- Amount ----
+      // 1) printed bills: "Grand Total", "Total", "Amount" lines
+      const tiers = [
+        /grand\s*total|net\s*payable|amount\s*payable|amount\s*due|total\s*amount|net\s*amount|bill\s*amount/i,
+        /\btotal\b/i,
+        /\bamount\b/i
+      ];
+      const ignore = /sub\s*-?\s*total|qty|quantity|items|tax|gst|discount|saving/i;
+      outer:
+      for (const tier of tiers) {
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (tier.test(lines[i]) && !ignore.test(lines[i])) {
+            const nums = numsIn(lines[i]);
+            if (nums.length) { result.amount = nums[nums.length - 1]; break outer; }
+          }
+        }
+      }
+      // 2) UPI / payment-app screenshots: big amount alone on its own line ("₹ 3,000")
+      if (result.amount == null) {
+        const alone = /^[^A-Za-z0-9\n]{0,3}\s*(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d{1,2})?\s*$/;
+        for (const line of lines) {
+          const m = line.match(alone);
+          if (m && toNum(m[1] + (m[2] || "")) >= 1) { result.amount = toNum(m[1] + (m[2] || "")); break; }
+        }
+      }
+      // 3) anything with a currency sign, then biggest 2-decimal number
+      if (result.amount == null) {
+        const cur = lines.filter(l => /(?:₹|rs\.?|inr)\s*\d/i.test(l)).flatMap(numsIn);
+        const dec = (text.match(/\d[\d,]*\.\d{2}/g) || []).map(toNum);
+        const pool = cur.length ? cur : dec;
+        if (pool.length) result.amount = Math.max(...pool);
+      }
+
+      // ---- Category ----
+      const categoryKeywords = {
+        "Food": /(swiggy|zomato|food|restaurant|cafe|dinner|lunch|burger|pizza|biryani|dominos|kfc)/i,
+        "Health": /(pharmacy|medical|hospital|apollo|medicine|clinic|health)/i,
+        "Transport": /(uber|ola|rapido|metro|bus|petrol|fuel|diesel|auto)/i,
+        "Bills": /(electricity|bill|water|gas|broadband|recharge|airtel|jio)/i,
+        "Shopping": /(amazon|flipkart|myntra|mart|store|shopping|order)/i,
+        "Miscellaneous": /(stationery|general|misc)/i
+      };
+      for (const [cat, regex] of Object.entries(categoryKeywords)) {
+        if (regex.test(text)) { result.category = cat; break; }
+      }
+
+      // ---- Title (merchant / payee) ----
+      const skipTitle = /(invoice|receipt|bill\s*no|gstin|phone|tel\b|date|cashier|order\s*#|www\.|paid|success|complete|payment|support|balance|utr|transaction|ref\b|upi|share|\bsec\b)/i;
+      const clean = s => s.replace(/[^A-Za-z0-9&'.\- ]/g, " ").replace(/\s+/g, " ").trim();
+      for (const line of lines) {
+        const m = line.match(/^(?:paid\s*to|payment\s*to|to)[:\s]+(.{3,})$/i);
+        if (m && clean(m[1])) { result.title = clean(m[1]); break; }
+      }
+      if (!result.title) {
+        for (const line of lines.slice(0, 10)) {
+          const letters = (line.match(/[A-Za-z]/g) || []).length;
+          if (letters >= 3 && letters / line.length > 0.6 && !skipTitle.test(line)) {
+            result.title = clean(line);
+            if (result.title) break;
+          }
+        }
+      }
+      if (!result.title) result.title = "Receipt";
+
+      // ---- Date -> YYYY-MM-DD ----
+      const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+      const pad = n => String(n).padStart(2, "0");
+      let m;
+      if ((m = text.match(/(\d{4})-(\d{2})-(\d{2})/))) {
+        result.date = m[0];
+      } else if ((m = text.match(/(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(\d{4}|\d{2})/i))) {
+        const yyyy = m[3].length === 2 ? "20" + m[3] : m[3];
+        result.date = `${yyyy}-${pad(months[m[2].toLowerCase()])}-${pad(m[1])}`;
+      } else if ((m = text.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})/))) {
+        const yyyy = m[3].length === 2 ? "20" + m[3] : m[3];
+        const iso = `${yyyy}-${pad(m[2])}-${pad(m[1])}`;
+        if (!isNaN(Date.parse(iso))) result.date = iso;
+      }
+
+      return result;
+    }
+    
+    // Toggle text visibility
+    textToggle.addEventListener("click", () => {
+      textPreview.classList.toggle("hidden");
+      textArea.parentElement.classList.toggle("hidden");
+    });
+
+    // Cancel OCR
+    cancelBtn.addEventListener("click", resetScanModal);
+
+    // Save OCR expense
+    saveBtn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("ocr-title").value.trim();
+      const amount = document.getElementById("ocr-amount").value;
+      const category = document.getElementById("ocr-category").value;
+      const date = document.getElementById("ocr-date").value || new Date().toISOString().split('T')[0];
+
+      if (!title || !amount) {
+        showError("Please fill in merchant and amount.");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/add-expense", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title, amount: parseFloat(amount), category, date, type: "expense"
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          closeScanModal();
+          showToast("Receipt saved", data.message, "scan-line");
+          await refreshDashboard();
+        } else {
+          showError(data.error || "Failed to save expense.");
+        }
+      } catch (err) {
+        showError("Network error. Check your connection.");
+      }
+    });
+
+    // Scan modal open/close
+    document.getElementById("open-scan-btn").addEventListener("click", openScanModal);
+    document.getElementById("open-scan-btn-mobile").addEventListener("click", openScanModal);
+    document.getElementById("close-scan-btn").addEventListener("click", closeScanModal);
+    closeOnBackdrop("scan-modal");
+    closeOnEscape("scan-modal");
+
+    // ---------- VOICE INPUT MODAL ----------
+    // Fixes: (1) the old code swapped the mic icon with querySelector("i"), but Lucide replaces <i> with
+    // <svg>, so that line threw an error every time the modal opened and the recognizer was never created;
+    // (2) the result handlers were attached at page load, before any recognizer existed.
+    // Now a fresh recognizer (with its own handlers) is created every time the mic is tapped.
+    const micBtn = document.getElementById("voice-mic-btn");
+    const micIconWrap = document.getElementById("voice-mic-icon");
+    const voiceStatus = document.getElementById("voice-status");
+    const voiceTranscript = document.getElementById("voice-transcript");
+    const voiceSaveBtn = document.getElementById("voice-save-btn");
+    const voiceError = document.getElementById("voice-error");
+    const voiceErrorText = document.getElementById("voice-error-text");
+    const voiceErrorDismiss = document.getElementById("voice-error-dismiss");
+    const langRadios = document.querySelectorAll('input[name="voice-lang"]');
+    const voiceTextFallback = document.getElementById("voice-text-fallback");
+
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;      // the active recognizer (null when idle)
+    let transcript = "";         // last transcript heard from the microphone
+    let heardFinal = false;
+    let isListening = false;
+
+    function setMicIcon(name) {
+      micIconWrap.innerHTML = `<i data-lucide="${name}" class="h-10 w-10 text-emerald-400"></i>`;
+      lucide.createIcons();
+    }
+    function setSaveEnabled(on) {
+      voiceSaveBtn.disabled = !on;
+      voiceSaveBtn.classList.toggle("opacity-50", !on);
+      voiceSaveBtn.classList.toggle("cursor-not-allowed", !on);
+    }
+    function currentVoiceText() {
+      return (voiceTextFallback.value || "").trim() || transcript.trim();
+    }
+    function refreshSaveState() {
+      setSaveEnabled(currentVoiceText().length > 0);
+    }
+    function setListeningUI(on) {
+      isListening = on;
+      micBtn.classList.toggle("mic-pulse", on);
+      micBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      micBtn.setAttribute("aria-label", on ? "Stop listening" : "Start listening");
+      setMicIcon(on ? "mic-off" : "mic");
+    }
+    function selectedVoiceLang() {
+      const r = document.querySelector('input[name="voice-lang"]:checked');
+      return r ? r.value : "en-IN";
+    }
+
+    // Returns true when the browser can do speech recognition here; otherwise explains why.
+    function checkVoiceSupport() {
+      if (!SpeechRecognitionAPI) {
+        micBtn.disabled = true;
+        voiceStatus.textContent = "Voice recognition isn't available in this browser (try Chrome or Edge). Type your expense below instead.";
+        return false;
+      }
+      if (!window.isSecureContext) {
+        micBtn.disabled = true;
+        voiceStatus.textContent = "Voice needs a secure page (https:// or localhost). Type your expense below instead.";
+        return false;
+      }
+      micBtn.disabled = false;
+      return true;
+    }
+
+    function createRecognition() {
+      const rec = new SpeechRecognitionAPI();
+      rec.lang = selectedVoiceLang();
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      let gotError = false;
+      let gotSpeech = false;
+
+      rec.onresult = (event) => {
+        if (recognition !== rec) return;
+        gotSpeech = true;
+        let interim = "", finalText = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) finalText += res[0].transcript;
+          else interim += res[0].transcript;
+        }
+        voiceTranscript.textContent = (finalText || interim).trim();
+        if (finalText) {
+          transcript = finalText.trim();
+          heardFinal = true;
+          voiceTextFallback.value = transcript;
+          voiceStatus.textContent = "Got it! Check the text, then tap Save.";
+          refreshSaveState();
+        } else {
+          voiceStatus.textContent = "Listening…";
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (recognition !== rec) return;
+        gotError = true;
+        const err = event.error;
+        if (err === "aborted") return;
+        if (err === "no-speech") {
+          voiceStatus.textContent = "No speech detected. Tap the mic and try again.";
+        } else if (err === "not-allowed" || err === "service-not-allowed") {
+          voiceStatus.textContent = "Microphone is blocked. Allow mic access for this site in your browser, or type below.";
+          showError("Microphone permission denied. Allow access in browser settings.");
+        } else if (err === "audio-capture") {
+          voiceStatus.textContent = "No microphone found. Connect one or type your expense below.";
+        } else if (err === "network") {
+          voiceStatus.textContent = "Voice recognition needs an internet connection. Type your expense below instead.";
+        } else if (err === "language-not-supported") {
+          voiceStatus.textContent = "This language isn't supported by your browser. Try English or type below.";
+        } else {
+          voiceStatus.textContent = "Voice error (" + err + "). Tap the mic to retry or type below.";
+        }
+      };
+
+      rec.onend = () => {
+        if (recognition !== rec) return;
+        recognition = null;
+        setListeningUI(false);
+        // Some browsers end without marking the last phrase "final": use what we saw.
+        if (!heardFinal && voiceTranscript.textContent.trim()) {
+          transcript = voiceTranscript.textContent.trim();
+          heardFinal = true;
+          voiceTextFallback.value = transcript;
+          voiceStatus.textContent = "Got it! Check the text, then tap Save.";
+          refreshSaveState();
+        } else if (!gotError && !gotSpeech) {
+          voiceStatus.textContent = "I didn't catch that. Tap the mic and try again.";
+        }
+      };
+      return rec;
+    }
+
+    function startListening() {
+      if (isListening || !checkVoiceSupport()) return;
+      voiceError.classList.add("hidden");
+      transcript = "";
+      heardFinal = false;
+      voiceTranscript.textContent = "";
+      recognition = createRecognition();
+      try {
+        recognition.start();
+        setListeningUI(true);
+        voiceStatus.textContent = "Listening… speak now";
+      } catch (e) {
+        recognition = null;
+        setListeningUI(false);
+        voiceStatus.textContent = "Couldn't start the microphone. Tap the mic to retry or type below.";
+      }
+    }
+
+    // abort = true throws the session away (modal closed / reset); false lets the browser deliver the last words
+    function stopListening(abort) {
+      const rec = recognition;
+      if (abort) recognition = null;
+      if (rec) { try { abort ? rec.abort() : rec.stop(); } catch (_) {} }
+      if (abort || !rec) setListeningUI(false);
+    }
+
+    function resetVoiceModal() {
+      stopListening(true);
+      transcript = "";
+      heardFinal = false;
+      voiceTranscript.textContent = "";
+      voiceTextFallback.value = "";
+      voiceError.classList.add("hidden");
+      voiceStatus.textContent = "Tap the mic and speak";
+      setSaveEnabled(false);
+      setListeningUI(false);
+      checkVoiceSupport();   // replaces the status line with a helpful message if voice can't work here
+    }
+
+    function openVoiceModal() {
+      openModal("voice-modal");
+      resetVoiceModal();
+    }
+    function closeVoiceModal() {
+      stopListening(true);
+      closeModal("voice-modal");
+    }
+
+    micBtn.addEventListener("click", () => {
+      if (isListening) stopListening(false);
+      else startListening();
+    });
+    langRadios.forEach((r) => r.addEventListener("change", () => {
+      if (isListening) { stopListening(true); startListening(); }   // restart in the newly chosen language
+    }));
+    voiceTextFallback.addEventListener("input", refreshSaveState);
+    voiceTextFallback.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); if (!voiceSaveBtn.disabled) voiceSaveBtn.click(); }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") stopListening(true); });
+    document.getElementById("voice-modal").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) stopListening(true);
+    });
+
+    function showVoiceError(msg) {
+      voiceErrorText.textContent = msg;
+      voiceError.classList.remove("hidden");
+      refreshSaveState();   // keep the text so it can be edited and sent again
+    }
+    voiceErrorDismiss.addEventListener("click", () => {
+      voiceError.classList.add("hidden");
+      voiceStatus.textContent = "Edit the text, or tap the mic to speak again.";
+      refreshSaveState();
+    });
+
+    // Voice save: try Gemini first (server falls back to its own parser)
+    voiceSaveBtn.addEventListener("click", async () => {
+      const text = currentVoiceText();
+      if (!text) return;
+
+      stopListening(true);
+      setSaveEnabled(false);
+      voiceStatus.textContent = "Saving with AI…";
+
+      try {
+        const res = await fetch("/api/voice-expense", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transcript: text, model: getSelectedModel() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.ok) {
+          closeVoiceModal();
+          showToast("Voice expense saved", data.message, "mic");
+          await refreshDashboard();
+        } else {
+          voiceStatus.textContent = "Couldn't save that one.";
+          showVoiceError(data.error || "Failed to parse. Try again or type manually.");
+        }
+      } catch (err) {
+        voiceStatus.textContent = "Couldn't save that one.";
+        showVoiceError("Network error. Check your connection.");
+      }
+    });
+
+    // Voice modal open/close
+    document.getElementById("open-voice-btn").addEventListener("click", openVoiceModal);
+    document.getElementById("open-voice-btn-mobile").addEventListener("click", openVoiceModal);
+    document.getElementById("close-voice-btn").addEventListener("click", closeVoiceModal);
+    closeOnBackdrop("voice-modal");
+    closeOnEscape("voice-modal");
+
+    // ---------- TRANSACTION DETAILS MODAL ----------
+    const detailsModal = document.getElementById("details-modal");
+    const closeDetailsBtn = document.getElementById("close-details-btn");
+    const detailsCloseBtn = document.getElementById("details-close-btn");
+    const copyUtrBtn = document.getElementById("copy-utr-btn");
+
+    function openDetailsModal(row) {
+      const dataset = row.dataset;
+
+      // Category styling
+      const catStyles = window.CATEGORY_STYLES ? window.CATEGORY_STYLES[dataset.txCategory] : null;
+
+      // Icon
+      const iconEl = document.getElementById("details-icon");
+      iconEl.className = "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl";
+      if (catStyles) {
+        iconEl.classList.add(catStyles.bg, catStyles.ring);
+        iconEl.innerHTML = `<i data-lucide="${catStyles.icon}" class="h-6 w-6 ${catStyles.text}"></i>`;
+      } else {
+        iconEl.classList.add("bg-zinc-800");
+        iconEl.innerHTML = '<i data-lucide="circle" class="h-6 w-6 text-zinc-400"></i>';
+      }
+
+      // Title & category
+      document.getElementById("details-title").textContent = dataset.txTitle;
+      const catBadge = document.getElementById("details-category");
+      catBadge.textContent = dataset.txCategory;
+      if (catStyles) {
+        catBadge.className = `mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${catStyles.badge}`;
+      } else {
+        catBadge.className = "mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-zinc-800 text-zinc-300";
+      }
+
+      // Amount with sign
+      const amountEl = document.getElementById("details-amount");
+      const isIncome = dataset.txType === "income";
+      amountEl.textContent = (isIncome ? "+" : "−") + "₹" + Number(dataset.txAmount).toLocaleString("en-IN");
+      amountEl.className = "num text-[22px] font-bold " + (isIncome ? "text-emerald-400" : "text-zinc-100");
+
+      // Date & Time
+      document.getElementById("details-date").textContent = dataset.txDate;
+      document.getElementById("details-time").textContent = dataset.txTime || "—";
+
+      // Payment Method
+      document.getElementById("details-pm").textContent = dataset.txPm || "—";
+
+      // UTR
+      document.getElementById("details-utr").textContent = dataset.txUtr || "—";
+
+      openModal("details-modal");
+      lucide.createIcons();
+    }
+
+    function closeDetailsModal() {
+      closeModal("details-modal");
+    }
+
+    closeDetailsBtn.addEventListener("click", closeDetailsModal);
+    detailsCloseBtn.addEventListener("click", closeDetailsModal);
+    closeOnBackdrop("details-modal");
+    closeOnEscape("details-modal");
+
+    // Copy UTR to clipboard
+    copyUtrBtn.addEventListener("click", () => {
+      const utr = document.getElementById("details-utr").textContent;
+      if (utr && utr !== "—") {
+        navigator.clipboard.writeText(utr).then(() => {
+          showToast("Copied!", "UTR copied to clipboard", "copy");
+        }).catch(() => {
+          showToast("Failed", "Could not copy UTR", "alert-triangle");
+        });
+      }
+    });
+
+    // Make transaction rows clickable
+    document.querySelectorAll(".tx-row").forEach(row => {
+      row.addEventListener("click", () => openDetailsModal(row));
+    });
+
+    // ---------- SPENDING BREAKDOWN CHART ----------
+    let spendingChart = null;
+    const CATEGORY_STYLES = {{ category_colors | tojson }};
+    window.CATEGORY_STYLES = CATEGORY_STYLES;
+
+    async function loadSpendingChart() {
+      try {
+        const res = await fetch("/api/spending-breakdown");
+        const data = await res.json();
+
+        const ctx = document.getElementById("spending-chart").getContext("2d");
+        const legendEl = document.getElementById("chart-legend");
+        const emptyEl = document.getElementById("chart-empty");
+
+        if (!data.labels || data.labels.length === 0) {
+          document.getElementById("spending-chart").style.display = "none";
+          emptyEl.classList.remove("hidden");
+          legendEl.innerHTML = "";
+          return;
+        }
+
+        document.getElementById("spending-chart").style.display = "block";
+        emptyEl.classList.add("hidden");
+
+        // Build legend HTML
+        let total = data.data.reduce((a, b) => a + b, 0);
+        legendEl.innerHTML = data.labels.map((label, i) => {
+          const pct = total > 0 ? ((data.data[i] / total) * 100).toFixed(1) : 0;
+          const amt = "₹" + Number(data.data[i]).toLocaleString("en-IN");
+          const color = data.colors[i];
+          return `
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full" style="background:${color}"></span>
+              <span class="text-zinc-300">${label}</span>
+              <span class="text-zinc-500">${amt} (${pct}%)</span>
+            </div>
+          `;
+        }).join("");
+
+        // Destroy existing chart
+        if (spendingChart) spendingChart.destroy();
+
+        // Create new chart
+        spendingChart = new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels: data.labels,
+            datasets: [{
+              data: data.data,
+              backgroundColor: data.colors,
+              borderWidth: 0,
+              hoverOffset: 8,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "68%",
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "#18181b",
+                titleColor: "#fafafa",
+                bodyColor: "#d4d4d8",
+                borderColor: "#3f3f46",
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 8,
+                displayColors: true,
+                callbacks: {
+                  label: function(context) {
+                    const value = context.raw;
+                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                    return `${context.label}: ₹${value.toLocaleString("en-IN")} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      } catch (err) {
+        console.error("Failed to load spending chart:", err);
+      }
+    }
+
+    // Initial load
+    loadSpendingChart();
+
+    // ---------- Dashboard refresh ----------
+    async function refreshDashboard() {
+      window.location.reload();
+    }
+
+    // ---------- AFFORDABILITY SIMULATOR ----------
+    const affordabilityModal = document.getElementById("affordability-modal");
+    const openAffordabilityBtn = document.getElementById("open-affordability-btn");
+    const openAffordabilityBtnMobile = document.getElementById("open-affordability-btn-mobile");
+    const closeAffordabilityBtn = document.getElementById("close-affordability-btn");
+    const affordabilityForm = document.getElementById("affordability-form");
+    const affordabilityResult = document.getElementById("affordability-result");
+    const affordabilityLoading = document.getElementById("affordability-loading");
+    const analyzeBtn = document.getElementById("affordability-analyze-btn");
+    const verdictBadge = document.getElementById("verdict-badge");
+    const verdictIcon = document.getElementById("verdict-icon");
+    const verdictText = document.getElementById("verdict-text");
+    const verdictSubtext = document.getElementById("verdict-subtext");
+    const balanceAfterEl = document.getElementById("balance-after");
+    const impactSummary = document.getElementById("impact-summary");
+    const actionableTips = document.getElementById("actionable-tips");
+
+    function openAffordabilityModal() {
+      openModal("affordability-modal");
+      // Reset form
+      affordabilityForm.reset();
+      affordabilityResult.classList.add("hidden");
+      affordabilityLoading.classList.add("hidden");
+    }
+
+    function closeAffordabilityModal() {
+      closeModal("affordability-modal");
+    }
+
+    // Affordability analyze button
+    analyzeBtn.addEventListener("click", async () => {
+      const purchaseName = document.getElementById("affordability-name").value.trim();
+      const cost = parseFloat(document.getElementById("affordability-cost").value);
+      const purchaseType = document.querySelector('input[name="purchase_type"]:checked')?.value || "one-time";
+      const modelKey = getSelectedModel();
+
+      if (!purchaseName || isNaN(cost) || cost <= 0) {
+        showError("Please fill in all fields with valid values.");
+        return;
+      }
+
+      affordabilityLoading.classList.remove("hidden");
+      affordabilityResult.classList.add("hidden");
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = "Analyzing…";
+
+      try {
+        const res = await fetch("/api/simulate-affordability", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            item: purchaseName,
+            cost: cost,
+            purchase_type: purchaseType,
+            model: modelKey
+          })
+        });
+        const data = await res.json();
+        affordabilityLoading.classList.add("hidden");
+        analyzeBtn.disabled = false;
+        analyzeBtn.innerHTML = '<i data-lucide="calculator" class="h-4 w-4 inline mr-2"></i> Analyze Affordability';
+        lucide.createIcons();
+
+        if (data.ok && data.result) {
+          const r = data.result;
+          // Set verdict badge
+          const verdictMap = {
+            "Safe to Buy": { bg: "bg-emerald-500/20", icon: "check-circle-2", iconColor: "text-emerald-400", text: "text-emerald-400", sub: "You can comfortably afford this." },
+            "Tight Budget": { bg: "bg-amber-500/20", icon: "alert-triangle", iconColor: "text-amber-400", text: "text-amber-400", sub: "Proceed with caution. Review your budget first." },
+            "Don't Buy Yet": { bg: "bg-rose-500/20", icon: "x-circle", iconColor: "text-rose-400", text: "text-rose-400", sub: "Not recommended right now. Focus on building savings." }
+          };
+          const vm = verdictMap[r.verdict] || verdictMap["Tight Budget"];
+          verdictBadge.className = `rounded-xl p-4 flex items-center gap-4 ${vm.bg}`;
+          verdictIcon.className = `flex h-10 w-10 items-center justify-center rounded-full ${vm.iconColor}`;
+          verdictIcon.innerHTML = `<i data-lucide="${vm.icon}" class="h-5 w-5"></i>`;
+          verdictText.textContent = r.verdict;
+          verdictText.className = `font-semibold text-[16px] ${vm.text}`;
+          verdictSubtext.textContent = vm.sub;
+          verdictSubtext.className = `text-sm ${vm.text} mt-0.5`;
+
+          balanceAfterEl.textContent = "₹" + r.balance_after.toLocaleString("en-IN");
+          impactSummary.textContent = r.impact_summary;
+
+          // Subtle engine badge: AI Analysis (Gemini) vs Math Estimate (fallback)
+          const engineBadgeEl = document.getElementById("engine-badge");
+          const engine = data.engine || r.engine;
+          if (engineBadgeEl) {
+            engineBadgeEl.textContent = engine === "gemini" ? "AI Analysis" : "Math Estimate";
+            engineBadgeEl.classList.remove("hidden");
+          }
+
+          // Render tips
+          actionableTips.innerHTML = '';
+          (r.actionable_tips || []).forEach(tip => {
+            const li = document.createElement('li');
+            li.className = "mb-1 flex items-start gap-2";
+            li.innerHTML = `<i data-lucide="chevron-right" class="h-4 w-4 shrink-0 mt-0.5 text-zinc-500"></i><span></span>`;
+            li.querySelector("span").textContent = tip;
+            actionableTips.appendChild(li);
+          });
+          lucide.createIcons();
+
+          affordabilityResult.classList.remove("hidden");
+        } else {
+          showError(data.error || "AI analysis failed. Please try again.");
+        }
+      } catch (err) {
+        affordabilityLoading.classList.add("hidden");
+        analyzeBtn.disabled = false;
+        analyzeBtn.innerHTML = '<i data-lucide="calculator" class="h-4 w-4 inline mr-2"></i> Analyze Affordability';
+        lucide.createIcons();
+        showError("Network error. Check your connection.");
+      }
+    });
+
+    // Affordability modal open/close
+    openAffordabilityBtn.addEventListener("click", openAffordabilityModal);
+    openAffordabilityBtnMobile.addEventListener("click", openAffordabilityModal);
+    closeAffordabilityBtn.addEventListener("click", closeAffordabilityModal);
+    closeOnBackdrop("affordability-modal");
+    closeOnEscape("affordability-modal");
+
+    // AI Action Queue (simulated execution for Phase 1)
+    document.querySelectorAll("[execute-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".action-card");
+        const title = card.dataset.actionTitle;
+        card.classList.remove("border-zinc-800");
+        card.classList.add("border-emerald-500/40");
+        btn.disabled = true;
+        btn.className =
+          "mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-2.5 text-[13px] font-semibold text-emerald-300 ring-1 ring-emerald-500/40";
+        btn.innerHTML = '<i data-lucide="check" class="h-4 w-4"></i> Executed ✓';
+        lucide.createIcons();
+        showToast("Agent executed", title, "zap");
+      });
+    });
+
+    // Render all lucide icons on first paint
+    lucide.createIcons();
+  </script>
+
+  <!-- ======================= AI AGENTS (n8n automation) =======================
+       All calls go to Flask. No API key, webhook URL or secret ever appears in this file.
+       Everything coming from the AI / the web is inserted with textContent (never innerHTML). -->
+  <script>
+  (() => {
+    "use strict";
+
+    const $ = (id) => document.getElementById(id);
+    const rupees = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    const redraw = () => { if (window.lucide) lucide.createIcons(); };
+
+    // ---- tiny DOM helper: h("div", "classes", "text", [children]) ----
+    function h(tag, cls, text, kids) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null && text !== "") e.textContent = text;
+      (kids || []).forEach((k) => k && e.append(k));
+      return e;
+    }
+    const icon = (name, cls) => { const i = document.createElement("i"); i.setAttribute("data-lucide", name); i.className = cls || "h-4 w-4"; return i; };
+    const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
+    const put = (parent, ...nodes) => nodes.forEach((n) => n && parent.append(n));
+
+    // ---- fetch wrapper: adds the required header, timeout, readable errors ----
+    async function api(path, opts = {}) {
+      const method = opts.method || "GET";
+      const init = { method, headers: { "Accept": "application/json" } };
+      if (method !== "GET") {
+        init.headers["Content-Type"] = "application/json";
+        init.headers["X-Requested-With"] = "FinMate";
+        init.body = JSON.stringify(opts.body || {});
+      }
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), opts.timeout || 100000);
+      init.signal = ctrl.signal;
+      let res;
+      try {
+        res = await fetch(path, init);
+      } catch (e) {
+        throw new Error(e.name === "AbortError"
+          ? "This is taking longer than expected. Please try again."
+          : "Network error. Check your connection and that the FinMate server is running.");
+      } finally { clearTimeout(timer); }
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* not JSON */ }
+      if (!res.ok || !data || data.ok === false) {
+        throw new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+      }
+      return data;
+    }
+
+    // ---- busy-button helper (spinner + disabled) ----
+    async function withBusy(btn, label, fn) {
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      clear(btn);
+      btn.append(h("span", "inline-block h-4 w-4 animate-spin rounded-full border-2 border-zinc-600 border-t-emerald-400"), document.createTextNode(" " + label));
+      try { return await fn(); }
+      finally { btn.disabled = false; btn.innerHTML = original; redraw(); }
+    }
+
+    const model = () => (typeof getSelectedModel === "function" ? getSelectedModel() : undefined);
+
+    // ---- shared UI pieces ----
+    function loadingBlock(text) {
+      return h("div", "space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4", null, [
+        h("div", "flex items-center gap-2.5 text-[13px] text-zinc-300", null, [
+          h("span", "inline-block h-4 w-4 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-500"),
+          h("span", "", text),
+        ]),
+        h("div", "skeleton h-3 w-11/12 rounded"),
+        h("div", "skeleton h-3 w-9/12 rounded"),
+        h("div", "skeleton h-3 w-10/12 rounded"),
+      ]);
+    }
+    function errorBlock(msg, retry) {
+      const box = h("div", "flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4", null, [
+        icon("alert-triangle", "mt-0.5 h-5 w-5 shrink-0 text-rose-400"),
+        h("div", "min-w-0 flex-1", null, [h("p", "text-[13px] font-medium text-rose-300", "Something went wrong"), h("p", "mt-0.5 text-[12px] text-rose-200/80", msg)]),
+      ]);
+      if (retry) {
+        const b = h("button", "shrink-0 rounded-lg border border-rose-500/40 px-3 py-1.5 text-[12px] font-medium text-rose-200 transition hover:bg-rose-500/10", "Try again");
+        b.type = "button"; b.addEventListener("click", retry); box.append(b);
+      }
+      return box;
+    }
+    function emptyBlock(text) { return h("p", "rounded-xl border border-dashed border-zinc-800 px-4 py-6 text-center text-[13px] text-zinc-500", text); }
+    function engineBadge(engine, cached) {
+      const label = engine === "n8n" ? "Automated by n8n" : engine === "gemini" ? "Gemini (built-in)" : engine === "rules" ? "Rule-based summary" : null;
+      if (!label && !cached) return null;
+      const wrap = h("span", "inline-flex items-center gap-1.5");
+      if (label) wrap.append(h("span", "rounded-full px-2 py-0.5 text-[10px] font-medium " + (engine === "n8n" ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30" : "bg-zinc-800 text-zinc-400"), label));
+      if (cached) wrap.append(h("span", "rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-400", "Saved result"));
+      return wrap;
+    }
+    function warningBlock(msg) {
+      return msg ? h("p", "rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200", msg) : null;
+    }
+    function listBlock(title, items, dot) {
+      if (!items || !items.length) return null;
+      const ul = h("ul", "space-y-1.5");
+      items.forEach((t) => ul.append(h("li", "flex items-start gap-2 text-[13px] text-zinc-300", null, [h("span", "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full " + (dot || "bg-emerald-400")), h("span", "", t)])));
+      return h("div", "space-y-2", null, [h("h4", "text-[12px] font-semibold uppercase tracking-wide text-zinc-500", title), ul]);
+    }
+    function flagBlock(title, items, tone) {
+      if (!items || !items.length) return null;
+      const box = h("div", "space-y-2", null, [h("h4", "text-[12px] font-semibold uppercase tracking-wide text-zinc-500", title)]);
+      items.forEach((it) => box.append(h("div", "rounded-lg border px-3 py-2.5 " + tone, null, [
+        h("p", "text-[13px] font-medium text-zinc-100", it.title),
+        it.reason ? h("p", "mt-0.5 text-[12px] text-zinc-400", it.reason) : null,
+      ])));
+      return box;
+    }
+    function when(ts) { return ts ? "Updated " + ts : ""; }
+
+    // =================== TABS ===================
+    const tabs = Array.from(document.querySelectorAll(".agent-tab"));
+    function activateTab(name, focus) {
+      tabs.forEach((t) => {
+        const on = t.dataset.tab === name;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        $("panel-" + t.dataset.tab).classList.toggle("hidden", !on);
+        if (on && focus) t.focus();
+      });
+    }
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => activateTab(t.dataset.tab));
+      t.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        activateTab(next.dataset.tab, true);
+      });
+    });
+    function goToAgents(tab) {
+      if (tab) activateTab(tab);
+      $("ai-agents").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    ["open-agents-btn", "open-agents-btn-mobile"].forEach((id) => { const b = $(id); if (b) b.addEventListener("click", () => goToAgents()); });
+
+    // =================== 2. BUDGET ALERTS ===================
+    function renderMeter(b) {
+      const box = $("budget-meter");
+      clear(box);
+      if (!b || !b.configured) {
+        box.append(h("p", "text-[13px] text-zinc-400", "Set a monthly budget to start tracking. FinMate will warn you at 80% and 100%."));
+        box.append(h("p", "mt-1 text-[12px] text-zinc-500", "Spent so far this month: " + rupees(b ? b.spent : 0)));
+        return;
+      }
+      const pct = Math.max(0, b.percent);
+      const tone = pct >= 100 ? ["bg-rose-500", "text-rose-300"] : pct >= 80 ? ["bg-amber-400", "text-amber-300"] : ["bg-emerald-500", "text-emerald-300"];
+      const bar = h("div", "h-full rounded-full transition-all duration-500 " + tone[0]);
+      bar.style.width = Math.min(100, pct) + "%";
+      const track = h("div", "mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-800");
+      track.setAttribute("role", "progressbar"); track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-valuenow", String(Math.min(100, Math.round(pct))));
+      track.append(bar);
+      const stat = (label, value, cls) => h("div", "", null, [h("p", "text-[11px] text-zinc-500", label), h("p", "num text-[16px] font-semibold " + (cls || "text-zinc-100"), value)]);
+      box.append(
+        h("div", "flex items-baseline justify-between gap-3", null, [
+          h("p", "text-[13px] text-zinc-300", "Month " + b.month),
+          h("p", "num text-[22px] font-bold " + tone[1], pct.toFixed(0) + "% used"),
+        ]),
+        track,
+        h("div", "mt-4 grid grid-cols-3 gap-3", null, [
+          stat("Budget", rupees(b.budget)),
+          stat("Spent", rupees(b.spent), "text-rose-300"),
+          stat(b.remaining < 0 ? "Over by" : "Remaining", rupees(Math.abs(b.remaining)), b.remaining < 0 ? "text-rose-300" : "text-emerald-300"),
+        ])
+      );
+    }
+
+    async function dismissAlert(id) {
+      try { await api(`/api/agents/alerts/${id}/dismiss`, { method: "POST" }); await loadOverview(); showToast("Alert dismissed", "It will come back only if you reach the next level.", "bell-off"); }
+      catch (e) { showError(e.message); }
+    }
+
+    function alertCard(a) {
+      const hot = a.level >= 100;
+      const card = h("div", "rounded-xl border p-4 " + (hot ? "border-rose-500/30 bg-rose-500/10" : "border-amber-500/30 bg-amber-500/10"));
+      const dismiss = h("button", "shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100", null, [icon("x", "h-4 w-4")]);
+      dismiss.type = "button"; dismiss.setAttribute("aria-label", "Dismiss alert"); dismiss.addEventListener("click", () => dismissAlert(a.id));
+      put(card, h("div", "flex items-start gap-3", null, [
+        icon(hot ? "octagon-alert" : "alert-triangle", "mt-0.5 h-5 w-5 shrink-0 " + (hot ? "text-rose-400" : "text-amber-400")),
+        h("div", "min-w-0 flex-1", null, [
+          h("p", "text-[14px] font-semibold " + (hot ? "text-rose-200" : "text-amber-200"), a.message),
+          a.summary && a.summary !== a.message ? h("p", "mt-1 text-[12px] text-zinc-400", a.summary) : null,
+        ]),
+        dismiss,
+      ]));
+      if (a.suggestions && a.suggestions.length) put(card, h("div", "mt-3", null, [listBlock("Personalised suggestions", a.suggestions, hot ? "bg-rose-400" : "bg-amber-400")]));
+      put(card, h("div", "mt-3 flex items-center justify-between gap-2", null, [h("span", "text-[11px] text-zinc-500", a.month + " · " + a.level + "% level · " + a.created_at), engineBadge(a.engine)]));
+      return card;
+    }
+
+    function renderBudget(budget, alerts) {
+      renderMeter(budget);
+      const box = $("budget-alerts");
+      clear(box);
+      const thisMonth = (alerts || []);
+      if (!thisMonth.length) box.append(emptyBlock(budget && budget.configured ? "No alerts. You are under 80% of your budget. 🎉" : "No alerts yet."));
+      thisMonth.forEach((a) => box.append(alertCard(a)));
+      $("tab-budget-dot").classList.toggle("hidden", !thisMonth.length);
+      // Banner at the top of the dashboard
+      const banner = $("budget-banner");
+      const cur = thisMonth.filter((a) => a.month === (budget && budget.month)).sort((x, y) => y.level - x.level)[0];
+      if (cur) {
+        const hot = cur.level >= 100;
+        banner.className = "mb-6 flex items-start gap-3 rounded-2xl border p-4 " + (hot ? "border-rose-500/30 bg-rose-500/10" : "border-amber-500/30 bg-amber-500/10");
+        clear(banner);
+        const view = h("button", "ml-auto shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-medium transition " + (hot ? "border-rose-500/40 text-rose-200 hover:bg-rose-500/10" : "border-amber-500/40 text-amber-200 hover:bg-amber-500/10"), "View tips");
+        view.type = "button"; view.addEventListener("click", () => goToAgents("budget"));
+        banner.append(icon(hot ? "octagon-alert" : "alert-triangle", "mt-0.5 h-5 w-5 shrink-0 " + (hot ? "text-rose-400" : "text-amber-400")),
+          h("p", "text-[13px] font-medium " + (hot ? "text-rose-200" : "text-amber-200"), cur.message), view);
+      } else {
+        banner.className = "hidden";
+        clear(banner);
+      }
+      redraw();
+    }
+
+    async function budgetCall(path, body, btn, label) {
+      try {
+        const d = await withBusy(btn, label, () => api(path, { method: "POST", body: Object.assign({ model: model() }, body), timeout: 100000 }));
+        await loadOverview();
+        if (d.warning) showToast("Heads-up", d.warning, "info");
+        else if (d.alert && d.created) showToast("Budget alert created", d.alert.message, "bell-ring");
+        else if (d.alert && d.duplicate) showToast("Alert already exists", "No duplicate alert was created.", "bell");
+        else showToast("Budget saved", "You are under the 80% warning level.", "check-circle-2");
+      } catch (e) { showError(e.message); }
+    }
+    $("budget-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = parseFloat($("budget-input").value);
+      if (isNaN(v) || v <= 0) { showError("Enter a monthly budget greater than 0."); return; }
+      budgetCall("/api/agents/budget", { monthly_budget: v }, $("budget-save-btn"), "Checking");
+    });
+    $("budget-check-btn").addEventListener("click", () => budgetCall("/api/agents/budget/check", { force: true }, $("budget-check-btn"), "Refreshing"));
+
+    // =================== 3. EXPENSE ANALYSIS ===================
+    const analysisOut = $("analysis-output");
+    function renderAnalysis(d) {
+      clear(analysisOut);
+      const r = d.result;
+      const card = h("div", "space-y-4 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5");
+      const isTx = String(d.scope || "").startsWith("tx:");
+      put(card, h("div", "flex flex-wrap items-center justify-between gap-2", null, [
+        h("p", "text-[12px] text-zinc-500", (isTx ? "Single expense review" : "Month " + (d.month || "")) + (d.created_at ? " · " + when(d.created_at) : "")),
+        engineBadge(d.engine, d.cached),
+      ]));
+      put(card, warningBlock(d.warning));
+      put(card, h("p", "text-[14px] leading-relaxed text-zinc-200", r.summary));
+      const cols = h("div", "grid gap-4 md:grid-cols-2");
+      put(cols, flagBlock("Unusual expenses", r.unusual, "border-amber-500/25 bg-amber-500/5"));
+      put(cols, flagBlock("Possibly unnecessary", r.unnecessary, "border-sky-500/25 bg-sky-500/5"));
+      if (cols.children.length) put(card, cols);
+      if (!(r.unusual || []).length && !(r.unnecessary || []).length) put(card, h("p", "rounded-lg bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-300", "Nothing unusual found. Your spending looks consistent."));
+      put(card, listBlock("Category insights", r.category_insights, "bg-sky-400"));
+      put(card, listBlock("Tips", r.tips));
+      analysisOut.append(card);
+      redraw();
+    }
+    async function runAnalysis(txId, force) {
+      activateTab("analysis");
+      clear(analysisOut);
+      analysisOut.append(loadingBlock("Analysing your spending patterns…"));
+      const btn = $("analysis-btn");
+      try {
+        const body = { model: model(), force: !!force };
+        if (txId) body.tx_id = Number(txId);
+        const d = await withBusy(btn, "Analysing", () => api("/api/agents/analyze-expenses", { method: "POST", body, timeout: 100000 }));
+        renderAnalysis(d);
+      } catch (e) {
+        clear(analysisOut);
+        analysisOut.append(errorBlock(e.message, () => runAnalysis(txId, force)));
+        redraw();
+      }
+    }
+    $("analysis-btn").addEventListener("click", () => runAnalysis(null, false));
+
+    // "AI Analyze" button inside the existing Transaction Details modal
+    let currentTxId = null;
+    document.querySelectorAll(".tx-row").forEach((row) => row.addEventListener("click", () => {
+      currentTxId = row.dataset.txId;
+      const b = $("details-analyze-btn");
+      if (b) b.classList.toggle("hidden", row.dataset.txType !== "expense");
+    }));
+    const detailsAnalyze = $("details-analyze-btn");
+    if (detailsAnalyze) detailsAnalyze.addEventListener("click", () => {
+      if (!currentTxId) return;
+      closeModal("details-modal");
+      goToAgents("analysis");
+      runAnalysis(currentTxId, false);
+    });
+
+    // =================== 4. REMINDERS ===================
+    function renderReminders(list) {
+      const box = $("reminder-list");
+      clear(box);
+      if (!list || !list.length) { box.append(emptyBlock("No upcoming bills. Add one above and FinMate will remind you.")); return; }
+      list.forEach((r) => {
+        const d = r.days_left;
+        const tone = d == null ? "zinc" : d < 0 ? "rose" : d <= 3 ? "amber" : "sky";
+        const label = d == null ? "" : d < 0 ? `Overdue by ${Math.abs(d)} day${Math.abs(d) === 1 ? "" : "s"}` : d === 0 ? "Due today" : `Due in ${d} day${d === 1 ? "" : "s"}`;
+        const badgeCls = { rose: "bg-rose-500/15 text-rose-300", amber: "bg-amber-500/15 text-amber-300", sky: "bg-sky-500/15 text-sky-300", zinc: "bg-zinc-800 text-zinc-400" }[tone];
+        const paid = h("button", "rounded-lg border border-emerald-500/40 px-3 py-1.5 text-[12px] font-medium text-emerald-300 transition hover:bg-emerald-500/10", "Mark paid");
+        const skip = h("button", "rounded-lg border border-zinc-700 px-3 py-1.5 text-[12px] font-medium text-zinc-400 transition hover:text-zinc-100", "Dismiss");
+        paid.type = skip.type = "button";
+        paid.addEventListener("click", () => setReminder(r.id, "paid", paid));
+        skip.addEventListener("click", () => setReminder(r.id, "dismissed", skip));
+        const card = h("div", "rounded-xl border border-zinc-800 bg-zinc-950 p-4", null, [
+          h("div", "flex flex-wrap items-start justify-between gap-3", null, [
+            h("div", "min-w-0", null, [
+              h("p", "text-[14px] font-semibold text-zinc-100", r.title),
+              h("p", "mt-0.5 text-[12px] text-zinc-500", `${r.amount ? rupees(r.amount) + " · " : ""}${r.due_date}${r.recurring ? " · repeats monthly" : ""}`),
+            ]),
+            label ? h("span", "rounded-full px-2.5 py-1 text-[11px] font-medium " + badgeCls, label) : null,
+          ]),
+          r.message ? h("p", "mt-3 flex items-start gap-2 rounded-lg bg-zinc-900 px-3 py-2 text-[13px] text-zinc-300", null, [icon("bell", "mt-0.5 h-4 w-4 shrink-0 text-emerald-400"), h("span", "", r.message + (r.notified ? " (notification sent)" : ""))]) : null,
+          h("div", "mt-3 flex gap-2", null, [paid, skip]),
+        ]);
+        box.append(card);
+      });
+      redraw();
+    }
+    async function setReminder(id, status, btn) {
+      try {
+        const d = await withBusy(btn, "Saving", () => api(`/api/agents/reminders/${id}/status`, { method: "POST", body: { status } }));
+        renderReminders(d.reminders);
+        showToast(status === "paid" ? "Marked as paid" : "Reminder dismissed", status === "paid" ? "FinMate only records this. No payment was made." : "Removed from your list.", "check-circle-2");
+      } catch (e) { showError(e.message); }
+    }
+    $("reminder-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = { title: $("rem-title").value.trim(), amount: $("rem-amount").value, due_date: $("rem-date").value, recurring: $("rem-recurring").checked };
+      if (!body.title || !body.due_date) { showError("Enter a bill name and due date."); return; }
+      try {
+        const d = await withBusy($("rem-add-btn"), "Adding", () => api("/api/agents/reminders", { method: "POST", body }));
+        $("reminder-form").reset();
+        renderReminders(d.reminders);
+        showToast("Bill added", "Tap “Generate reminders” to create messages for bills due soon.", "bell-plus");
+      } catch (err) { showError(err.message); }
+    });
+    $("rem-run-btn").addEventListener("click", async () => {
+      try {
+        const d = await withBusy($("rem-run-btn"), "Generating", () => api("/api/agents/reminders/run", { method: "POST", body: { model: model() }, timeout: 100000 }));
+        renderReminders(d.reminders);
+        if (d.warning) showToast("Heads-up", d.warning, "info");
+        else showToast(d.generated ? "Reminders ready" : "Nothing to remind", d.message || `${d.generated} reminder(s) created.`, "bell-ring");
+      } catch (err) { showError(err.message); }
+    });
+
+    // =================== 5. MONTHLY REPORT ===================
+    const reportOut = $("report-output");
+    const pctText = (v) => (v == null ? "n/a" : (v > 0 ? "+" : "") + v + "%");
+    function renderReport(rep) {
+      clear(reportOut);
+      if (!rep) { reportOut.append(emptyBlock("No report yet for this month. Tap “Generate report”.")); return; }
+      const s = rep.stats, r = rep.result;
+      const tile = (label, value, cls) => h("div", "rounded-xl border border-zinc-800 bg-zinc-950 p-3.5", null, [h("p", "text-[11px] text-zinc-500", label), h("p", "num mt-1 text-[18px] font-bold " + (cls || "text-zinc-100"), value)]);
+      reportOut.append(h("div", "grid grid-cols-2 gap-3 lg:grid-cols-4", null, [
+        tile("Income", rupees(s.income), "text-emerald-300"),
+        tile("Expenses", rupees(s.expense), "text-rose-300"),
+        tile("Net savings", rupees(s.net), s.net >= 0 ? "text-emerald-300" : "text-rose-300"),
+        tile("Savings rate", s.savings_rate == null ? "n/a" : s.savings_rate + "%"),
+      ]));
+      const card = h("div", "mt-4 space-y-4 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5");
+      put(card, h("div", "flex flex-wrap items-center justify-between gap-2", null, [
+        h("p", "text-[12px] text-zinc-500", `Report for ${rep.month} · vs ${s.prev_month}: ${pctText(s.change_pct)} spending · ${when(rep.created_at)}`),
+        engineBadge(rep.engine, rep.cached),
+      ]));
+      put(card, warningBlock(rep.warning));
+      put(card, h("div", "space-y-2 text-[14px] leading-relaxed text-zinc-200", null, String(r.report).split(/\n{2,}/).map((p) => h("p", "", p))));
+      const cols = h("div", "grid gap-4 md:grid-cols-3");
+      put(cols, listBlock("Highlights", r.highlights), listBlock("Spending patterns", r.patterns, "bg-sky-400"), listBlock("Recommendations", r.recommendations, "bg-amber-400"));
+      put(card, cols);
+      // category bars
+      if (s.categories && s.categories.length) {
+        const bars = h("div", "space-y-2 border-t border-zinc-800 pt-3", null, [h("h4", "text-[12px] font-semibold uppercase tracking-wide text-zinc-500", "Where the money went")]);
+        s.categories.forEach((c) => {
+          const fill = h("div", "h-full rounded-full bg-emerald-500"); fill.style.width = Math.min(100, c.share_pct) + "%";
+          const track = h("div", "h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800", null, [fill]);
+          bars.append(h("div", "flex items-center gap-3 text-[12px]", null, [h("span", "w-28 shrink-0 truncate text-zinc-300", c.category), track, h("span", "num w-28 shrink-0 text-right text-zinc-400", `${rupees(c.total)} (${c.share_pct}%)`)]));
+        });
+        put(card, bars);
+      }
+      reportOut.append(card);
+      redraw();
+    }
+    async function loadReport(month) {
+      try { const d = await api("/api/agents/monthly-report/" + encodeURIComponent(month)); renderReport(d.report); }
+      catch (e) { clear(reportOut); reportOut.append(errorBlock(e.message, () => loadReport(month))); redraw(); }
+    }
+    async function generateReport(force) {
+      const month = $("report-month").value;
+      if (!/^\d{4}-\d{2}$/.test(month)) { showError("Choose a month first."); return; }
+      clear(reportOut);
+      reportOut.append(loadingBlock("Building your monthly report…"));
+      const btn = force ? $("report-refresh-btn") : $("report-btn");
+      try {
+        const d = await withBusy(btn, "Generating", () => api("/api/agents/monthly-report", { method: "POST", body: { month, force: !!force, model: model() }, timeout: 100000 }));
+        renderReport(d.report);
+      } catch (e) {
+        clear(reportOut); reportOut.append(errorBlock(e.message, () => generateReport(force))); redraw();
+      }
+    }
+    $("report-form").addEventListener("submit", (e) => { e.preventDefault(); generateReport(false); });
+    $("report-refresh-btn").addEventListener("click", () => generateReport(true));
+    $("report-month").addEventListener("change", (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) loadReport(e.target.value); });
+
+    // =================== GEMINI STATUS ===================
+    function renderGeminiStatus(s) {
+      const box = $("gemini-status");
+      if (!box || !s) return;
+      clear(box);
+      const good = s.ok && s.message === "Gemini is connected.";
+      const warn = s.ok && !good;
+      const tone = good ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                 : warn ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        : "border-rose-500/30 bg-rose-500/10 text-rose-300";
+      const dot = good ? "bg-emerald-400" : warn ? "bg-amber-400" : "bg-rose-400";
+      const chip = h("span", "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 " + tone, null, [
+        h("span", "h-1.5 w-1.5 rounded-full " + dot),
+        h("span", "", good ? "Gemini connected" : warn ? "Gemini: last request failed" : "Gemini not connected"),
+      ]);
+      chip.title = s.message;
+      box.append(chip);
+      if (!good) box.append(h("span", "hidden max-w-xs text-zinc-400 lg:inline", s.message));
+    }
+
+    // =================== INITIAL LOAD ===================
+    async function loadOverview() {
+      try {
+        const d = await api("/api/agents/overview");
+        renderGeminiStatus(d.gemini_status);
+        renderBudget(d.budget, d.alerts);
+        if (d.budget && d.budget.configured && document.activeElement !== $("budget-input")) $("budget-input").value = d.budget.budget;
+        renderReminders(d.reminders);
+        if (d.analysis) renderAnalysis({ scope: d.analysis.scope, month: d.month, engine: d.analysis.engine, created_at: d.analysis.created_at, cached: true, result: d.analysis.result });
+        else if (!analysisOut.firstChild) analysisOut.append(emptyBlock("No analysis yet. Tap “Analyze this month”."));
+        if (!$("report-month").value) $("report-month").value = d.month;
+        renderReport(d.report);
+      } catch (e) {
+        ["budget-alerts", "reminder-list", "report-output", "analysis-output"].forEach((id) => { const el = $(id); clear(el); el.append(errorBlock(e.message, loadOverview)); });
+        redraw();
+      }
+    }
+    loadOverview();
+    redraw();
+  })();
+  </script>
+
+  <!-- ======================= PROFILE (corner avatar + "My Profile" form) =======================
+       Profile details live ONLY in this browser's localStorage (key: finmate_user_profile).
+       The server never stores or sees them. No keys, URLs or secrets live in this file. -->
+  <script>
+  (() => {
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const EMPTY = { full_name: "", email: "", phone: "", dob: "", city: "", occupation: "", monthly_income: "", goal: "", risk: "", avatar: "" };
+    const KEYS = Object.keys(EMPTY);
+    const USER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="55%" height="55%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+
+    const PROFILE_KEY = "finmate_user_profile";
+    const MODEL_KEY = "finmate_selected_model";
+
+    // Load strictly from this browser. Anything missing/corrupt -> clean "Guest" (0%).
+    function loadProfile() {
+      const p = Object.assign({}, EMPTY);
+      try {
+        const raw = localStorage.getItem(PROFILE_KEY);
+        const data = raw ? JSON.parse(raw) : null;
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          KEYS.forEach((k) => {
+            const v = data[k];
+            if (typeof v === "string" || typeof v === "number") p[k] = v;
+          });
+          if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(p.avatar))) p.avatar = "";
+        }
+      } catch (_) { /* unreadable storage -> stay a guest */ }
+      return p;
+    }
+    function persistProfile(p) { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); }
+
+    let profile = loadProfile();
+    let draftAvatar = profile.avatar || "";   // photo shown in the form; only saved when you press Save
+
+    // ---------- helpers ----------
+    const filled = (v) => String(v == null ? "" : v).trim() !== "";
+    const completeness = (p) => Math.round(KEYS.filter((k) => filled(p[k])).length * 100 / KEYS.length);
+    function initialsOf(name) {
+      const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "";
+      return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+    }
+    function paintAvatar(el, name, photo) {
+      el.textContent = "";
+      if (photo && /^data:image\//.test(photo)) {
+        const img = document.createElement("img");
+        img.src = photo; img.alt = "";
+        el.append(img);
+        return;
+      }
+      const ini = initialsOf(name);
+      if (ini) el.textContent = ini; else el.innerHTML = USER_SVG;
+    }
+    function greetingFor(hour) { return hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 22 ? "Good evening" : "Hello"; }
+
+    // ---------- paint the corner avatar, greeting, sidebar card, nudge ----------
+    function renderShell() {
+      const name = (profile.full_name || "").trim();
+      const first = name.split(/\s+/)[0] || "";
+      $("greeting").textContent = greetingFor(new Date().getHours()) + (first ? ", " + first : "");
+      $("top-profile-name").textContent = name || "Guest";
+      $("top-profile-sub").textContent = name ? "View profile" : "Set up profile";
+      $("side-profile-name").textContent = name || "Guest";
+      $("side-profile-sub").textContent = profile.email || (name ? "View profile" : "Set up your profile");
+      document.querySelectorAll(".js-avatar").forEach((el) => paintAvatar(el, name, profile.avatar));
+      const pct = completeness(profile);
+      $("profile-nudge-pct").textContent = pct + "%";
+      const nudge = $("profile-nudge");
+      nudge.classList.toggle("hidden", pct >= 100);
+      nudge.classList.toggle("sm:inline-flex", pct < 100);
+      nudge.classList.toggle("flex", pct < 100);
+    }
+
+    // ---------- the form ----------
+    const FIELD = { full_name: "pf-name", email: "pf-email", phone: "pf-phone", dob: "pf-dob", city: "pf-city", occupation: "pf-occupation", monthly_income: "pf-income", goal: "pf-goal" };
+    function readForm() {
+      const p = { avatar: draftAvatar };
+      Object.keys(FIELD).forEach((k) => { p[k] = $(FIELD[k]).value.trim(); });
+      const r = document.querySelector('input[name="pf-risk"]:checked');
+      p.risk = r ? r.value : "";
+      return p;
+    }
+    function updateMeter() {
+      const draft = readForm();
+      const pct = completeness(draft);
+      $("pf-pct").textContent = pct + "%";
+      $("pf-bar").style.width = pct + "%";
+      $("pf-track").setAttribute("aria-valuenow", String(pct));
+      paintAvatar($("pf-avatar-preview"), draft.full_name, draft.avatar);
+    }
+    function fillForm(p) {
+      Object.keys(FIELD).forEach((k) => { $(FIELD[k]).value = p[k] == null ? "" : p[k]; });
+      document.querySelectorAll('input[name="pf-risk"]').forEach((r) => { r.checked = r.value === p.risk; });
+      draftAvatar = p.avatar || "";
+      showFormError("");
+      updateMeter();
+    }
+    function showFormError(msg) {
+      const el = $("pf-error");
+      el.textContent = msg;
+      el.classList.toggle("hidden", !msg);
+    }
+    function openProfile() {
+      fillForm(profile);
+      openModal("profile-modal");
+      lucide.createIcons();
+      if (window.matchMedia("(pointer: fine)").matches) $("pf-name").focus();
+    }
+    function closeProfile() { closeModal("profile-modal"); }
+
+    // ---------- photo: crop to a small square so it stays tiny in localStorage ----------
+    function photoToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        if (!/^image\//.test(file.type)) return reject(new Error("Please choose an image file."));
+        if (file.size > 10 * 1024 * 1024) return reject(new Error("That photo is too large (max 10 MB)."));
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const S = 192, c = document.createElement("canvas");
+          c.width = c.height = S;
+          const m = Math.min(img.width, img.height);
+          c.getContext("2d").drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Couldn't read that image. Try a JPG or PNG.")); };
+        img.src = url;
+      });
+    }
+    $("pf-photo-btn").addEventListener("click", () => $("pf-photo-input").click());
+    $("pf-photo-input").addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      try { draftAvatar = await photoToDataUrl(f); showFormError(""); updateMeter(); }
+      catch (err) { showFormError(err.message); }
+    });
+    $("pf-photo-remove").addEventListener("click", () => { draftAvatar = ""; updateMeter(); });
+
+    // live meter while typing
+    Object.values(FIELD).forEach((id) => { $(id).addEventListener("input", updateMeter); $(id).addEventListener("change", updateMeter); });
+    document.querySelectorAll('input[name="pf-risk"]').forEach((r) => r.addEventListener("change", updateMeter));
+
+    // ---------- save ----------
+    $("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const p = readForm();
+      if (p.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.email)) { showFormError("Please enter a valid email address."); $("pf-email").focus(); return; }
+      if (p.phone && !(/^\+?[0-9][0-9\s\-()]{5,18}$/.test(p.phone) && p.phone.replace(/\D/g, "").length >= 7)) { showFormError("Please enter a valid phone number."); $("pf-phone").focus(); return; }
+      if (p.monthly_income !== "" && (isNaN(Number(p.monthly_income)) || Number(p.monthly_income) < 0)) { showFormError("Monthly income must be 0 or more."); $("pf-income").focus(); return; }
+      if (p.dob && p.dob > new Date().toISOString().slice(0, 10)) { showFormError("Date of birth can't be in the future."); $("pf-dob").focus(); return; }
+
+      const clean = {};
+      KEYS.forEach((k) => { clean[k] = p[k] == null ? "" : p[k]; });
+      try {
+        persistProfile(clean);
+      } catch (err) {
+        showFormError("Couldn't save to this browser (storage is full or blocked). Try a smaller photo or allow site storage.");
+        return;
+      }
+      profile = Object.assign({}, EMPTY, clean);
+      showFormError("");
+      renderShell();
+      closeProfile();
+      showToast("Profile saved", "Stored privately on this device only.", "user-check");
+    });
+
+    // ---------- Logout & Reset Demo ----------
+    const RESET_MSG = "This will log you out, clear your profile, and reset all transactions, budgets, reminders, and reports back to the original sample data. Continue?";
+    let resetting = false;
+    async function logoutAndReset() {
+      if (resetting) return;
+      if (!window.confirm(RESET_MSG)) return;
+      resetting = true;
+      const btns = [$("pf-reset"), $("side-logout-btn")];
+      btns.forEach((b) => { b.disabled = true; });
+      try {
+        const res = await fetch("/api/reset-demo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Requested-With": "FinMate" },
+          body: "{}",
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || data.ok === false) throw new Error((data && data.error) || "Reset failed (HTTP " + res.status + ").");
+        try { localStorage.removeItem(PROFILE_KEY); localStorage.removeItem(MODEL_KEY); } catch (_) {}
+        showToast("Logged out", "App reset to sample data", "log-out");
+        setTimeout(() => window.location.reload(), 900);
+      } catch (err) {
+        resetting = false;
+        btns.forEach((b) => { b.disabled = false; });
+        showToast("Reset failed", err.name === "TypeError" ? "Network error. Check that the FinMate server is running." : err.message, "alert-triangle");
+      }
+    }
+    $("pf-reset").addEventListener("click", logoutAndReset);
+    $("side-logout-btn").addEventListener("click", logoutAndReset);
+
+    // ---------- wiring ----------
+    ["open-profile-btn", "side-profile-btn", "profile-nudge"].forEach((id) => $(id).addEventListener("click", openProfile));
+    $("close-profile-btn").addEventListener("click", closeProfile);
+    $("pf-cancel").addEventListener("click", closeProfile);
+    closeOnBackdrop("profile-modal");
+    closeOnEscape("profile-modal");
+
+    // Bottom-bar "+" and sidebar "Dashboard"
+    $("open-modal-btn-mobile").addEventListener("click", () => $("open-modal-btn").click());
+    $("nav-dashboard").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+    // Today's date in the top bar (laptops)
+    $("today-label").textContent = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+    renderShell();
+    lucide.createIcons();
+  })();
+  </script>
+</body>
+</html>
